@@ -53,6 +53,58 @@ It assists emergency services. It never pretends to replace them.
 
 ---
 
+## Challenge log
+
+<table>
+<tr><th>Day</th><th>Focus</th><th>Status</th></tr>
+<tr><td><b>1</b></td><td>Foundation — get the agent talking in Hindi</td><td>✅ Done</td></tr>
+<tr><td>2–10</td><td>To come</td><td>⏳</td></tr>
+</table>
+
+### Day 1 — Get your voice agent talking
+
+Picked the **Disaster Response** track and got a full Hindi conversation working
+end to end.
+
+**Voice pipeline**
+
+- **Murf Falcon** TTS with `hi-IN-anisha`, a Falcon 2 Hindi voice. Chose a calm
+  female voice deliberately — a frightened caller needs reassurance, not urgency.
+  It's also multilingual across Indian languages, so it holds up if the caller
+  switches to Bengali or Tamil mid-call.
+- **Deepgram `nova-3`** with `language="multi"`. The starter's default is
+  English-only, which would have transcribed Hindi as nonsense no matter how good
+  the TTS was. `multi` also handles Hinglish, which is how people actually talk.
+- **Groq `llama-3.3-70b-versatile`** for the LLM. Time-to-first-token matters more
+  than model size for how fast a voice agent *feels*.
+- **LiveKit Cloud** for transport, running in the India South region.
+
+**Agent behaviour**
+
+- Triage in priority order — immediate danger, location, disaster type, headcount,
+  supplies — asked **one question at a time** rather than all at once.
+- Disaster-specific safety steps for floods, earthquakes, and fires.
+- Always refers callers to **112 / 108 / 1078**, and never gives medical diagnoses.
+- Greets first in Hindi, so the caller isn't met with silence.
+
+**Interface**
+
+Built a custom UI for the scenario: a glass beacon over a photographic backdrop,
+Noto Sans Devanagari so Hindi renders properly alongside the Latin type, and a
+frosted control bar and transcript.
+
+**What I learned**
+
+Hindi verbs conjugate by the **speaker's** gender. The agent had a female voice but
+was saying *"main karunga"* (masculine) instead of *"main karungi"*. LLMs default to
+masculine in Hindi unless told otherwise, so the system prompt now states it
+explicitly, with examples in both Devanagari and Roman script.
+
+A small detail — but for a helpline meant to feel human, details like that are the
+whole thing.
+
+---
+
 ## Run it locally
 
 ### 1. Prerequisites
