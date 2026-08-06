@@ -75,8 +75,8 @@
 
 @theme inline {
   --font-sans:
-    var(--font-public-sans), ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
-    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    var(--font-public-sans), var(--font-noto-devanagari), ui-sans-serif, system-ui, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
   --font-mono:
     var(--font-commit-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     'Liberation Mono', 'Courier New', monospace;
@@ -121,4 +121,371 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Scene background + "oily" glass surfaces
+   Backdrop photo lives at public/hero.png. The gradient base underneath is a
+   fallback so the UI never looks broken if the file goes missing.
+--------------------------------------------------------------------------- */
+
+.bg-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  background-color: #070b12;
+  background-image:
+    radial-gradient(ellipse 120% 80% at 50% 15%, #1b2740 0%, transparent 60%),
+    radial-gradient(ellipse 90% 60% at 50% 55%, #16243c 0%, transparent 70%),
+    url('/hero.png');
+  background-size: cover, cover, cover;
+  background-position: center, center, center 40%;
+  background-repeat: no-repeat;
+}
+
+/* legibility scrim - the photo is busy, text needs to sit on something calmer */
+.bg-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 55% 45% at 50% 48%, rgb(3 6 12 / 0.42) 0%, rgb(3 6 12 / 0.06) 100%),
+    linear-gradient(
+      to bottom,
+      rgb(3 6 12 / 0.42) 0%,
+      rgb(3 6 12 / 0.04) 26%,
+      rgb(3 6 12 / 0.1) 62%,
+      rgb(3 6 12 / 0.72) 100%
+    );
+}
+
+/* Frosted, faintly iridescent surface - reads as oil on water over the photo. */
+.glass {
+  position: relative;
+  isolation: isolate;
+  background-color: rgb(255 255 255 / 0.07);
+  backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.05),
+    0 8px 32px rgb(0 0 0 / 0.38);
+}
+
+/* the petrol sheen itself */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgb(125 185 255 / 0.16) 0%,
+    rgb(178 140 255 / 0.1) 22%,
+    rgb(255 196 130 / 0.07) 45%,
+    rgb(122 255 224 / 0.1) 68%,
+    rgb(140 170 255 / 0.15) 100%
+  );
+  mix-blend-mode: screen;
+}
+
+.glass-hover {
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.glass-hover:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  border-color: rgb(255 255 255 / 0.28);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.3),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.07),
+    0 12px 40px rgb(0 0 0 / 0.45);
+}
+
+/* amber-tinted variant for the primary call-to-action */
+.glass-amber {
+  background-color: rgb(245 158 11 / 0.18);
+  border-color: rgb(251 191 36 / 0.42);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.28),
+    0 8px 32px rgb(180 83 9 / 0.32);
+}
+
+.glass-amber:hover {
+  background-color: rgb(245 158 11 / 0.3);
+  border-color: rgb(251 191 36 / 0.65);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.36),
+    0 14px 44px rgb(180 83 9 / 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-hover {
+    transition: none;
+  }
+}
+
+/* Unlayered, so it wins over @layer base - let the fixed scene show through. */
+body {
+  background-color: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+   Premium glass, tuned to the backdrop photo.
+   The photo is cool, desaturated and misty, so surfaces borrow pale blue-white
+   light rather than saturated colour - that is what makes them sit *in* the
+   scene instead of on top of it.
+--------------------------------------------------------------------------- */
+
+/* Luminous glass orb - reads as moonlight caught in fog. */
+.glass-orb {
+  background: radial-gradient(
+    125% 125% at 50% 10%,
+    rgb(255 255 255 / 0.3) 0%,
+    rgb(214 231 252 / 0.1) 42%,
+    rgb(160 196 240 / 0.04) 100%
+  );
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.5),
+    inset 0 -10px 22px rgb(150 190 240 / 0.12),
+    0 12px 44px rgb(3 7 14 / 0.55),
+    0 0 70px rgb(172 206 246 / 0.15);
+}
+
+/* Diffuse bloom behind the orb - slow, so it feels alive but never busy. */
+.beacon-bloom {
+  background: radial-gradient(circle, rgb(196 219 250 / 0.2) 0%, transparent 68%);
+  animation: beacon-breathe 7s ease-in-out infinite;
+}
+
+@keyframes beacon-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Rings dissolve outward instead of ending on a hard edge. */
+.beacon-ring {
+  border: 1px solid rgb(255 255 255 / 0.14);
+  mask-image: radial-gradient(circle, black 58%, transparent 78%);
+}
+
+/* Primary action - frosted, weightless, lit from above. */
+.glass-cta {
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.16) 0%,
+    rgb(255 255 255 / 0.06) 55%,
+    rgb(190 214 247 / 0.05) 100%
+  );
+  backdrop-filter: blur(20px) saturate(165%);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    inset 0 -1px 0 rgb(255 255 255 / 0.06),
+    0 12px 38px rgb(3 7 14 / 0.5);
+  transition:
+    background 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease,
+    transform 0.35s ease;
+}
+
+.glass-cta:hover {
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.24) 0%,
+    rgb(255 255 255 / 0.11) 55%,
+    rgb(190 214 247 / 0.08) 100%
+  );
+  border-color: rgb(255 255 255 / 0.38);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 18px 52px rgb(3 7 14 / 0.6),
+    0 0 44px rgb(178 208 246 / 0.14);
+  transform: translateY(-1px);
+}
+
+.glass-cta:active {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon-bloom {
+    animation: none;
+  }
+  .glass-cta {
+    transition: none;
+  }
+}
+
+/* Tailwind v4 preflight sets buttons to cursor:default. Restore the pointer. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not(:disabled),
+  label[for],
+  summary,
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role='button'][aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   In-call control bar - same cool glass language as the welcome screen.
+--------------------------------------------------------------------------- */
+
+.control-panel {
+  /* Every red in this bar (mic-off, camera-off, END CALL) resolves through
+     --destructive. Rebinding it here neutralises them all at once instead of
+     chasing each variant class through the vendored LiveKit components. */
+  --destructive: oklch(0.86 0.03 250);
+  --color-destructive: oklch(0.86 0.03 250);
+
+  background: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.13) 0%,
+    rgb(255 255 255 / 0.05) 55%,
+    rgb(190 214 247 / 0.04) 100%
+  );
+  backdrop-filter: blur(36px) saturate(155%);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    inset 0 -1px 0 rgb(255 255 255 / 0.05),
+    0 16px 48px rgb(3 7 14 / 0.55);
+}
+
+/* individual controls: quiet glass pucks that lift on hover */
+.control-panel button {
+  color: rgb(255 255 255 / 0.82);
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.control-panel button:hover:not(:disabled) {
+  background-color: rgb(255 255 255 / 0.14) !important;
+  color: rgb(255 255 255) !important;
+}
+
+/* "off" states read as dimmed rather than alarming */
+.control-panel [data-state='off'] {
+  background-color: rgb(255 255 255 / 0.05) !important;
+  color: rgb(255 255 255 / 0.45) !important;
+  border-color: rgb(255 255 255 / 0.12) !important;
+}
+
+.control-panel [data-state='on'] {
+  background-color: rgb(255 255 255 / 0.1) !important;
+  color: rgb(255 255 255 / 0.9) !important;
+  border-color: rgb(255 255 255 / 0.18) !important;
+}
+
+/* END CALL - still the clear exit, but stated calmly */
+.control-panel [data-slot='button'][data-variant='destructive'] {
+  background-color: rgb(255 255 255 / 0.06) !important;
+  color: rgb(255 255 255 / 0.75) !important;
+  border: 1px solid rgb(255 255 255 / 0.16);
+}
+
+.control-panel [data-slot='button'][data-variant='destructive']:hover:not(:disabled) {
+  background-color: rgb(244 190 190 / 0.14) !important;
+  border-color: rgb(246 200 200 / 0.34);
+  color: rgb(255 236 236) !important;
+}
+
+/* status line above the bar */
+.session-status {
+  color: rgb(255 255 255 / 0.6);
+  text-shadow: 0 1px 14px rgb(3 7 14 / 0.85);
+}
+
+/* ---------------------------------------------------------------------------
+   Transcript - frosted panel, outlined user bubbles, themed scrollbar
+--------------------------------------------------------------------------- */
+
+/* [3] larger, calmer type - this is an emergency transcript, it has to be
+   readable at a glance, and Devanagari needs more leading than Latin */
+.transcript-panel .is-user > div,
+.transcript-panel .is-assistant > div {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  letter-spacing: 0.003em;
+}
+
+.transcript-panel .is-assistant > div {
+  color: rgb(255 255 255 / 0.9);
+  text-shadow: 0 1px 12px rgb(3 7 14 / 0.6);
+}
+
+/* [1] user bubbles: white outline, transparent inside */
+.transcript-panel .is-user > div {
+  border-radius: 20px !important;
+  background: rgb(255 255 255 / 0.05) !important;
+  border: 1px solid rgb(255 255 255 / 0.42);
+  color: rgb(255 255 255 / 0.95) !important;
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 6px 24px rgb(3 7 14 / 0.35);
+  padding: 0.7rem 1.15rem;
+}
+
+/* [2] scrollbar, tuned to the scene */
+.transcript-panel *::-webkit-scrollbar {
+  width: 6px;
+}
+
+.transcript-panel *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.transcript-panel *::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  transition: background 0.25s ease;
+}
+
+.transcript-panel *::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.3);
+}
+
+.transcript-panel * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+/* chat input inside the control panel */
+.control-panel textarea {
+  color: rgb(255 255 255 / 0.92);
+  font-size: 0.95rem;
+}
+
+.control-panel textarea::placeholder {
+  color: rgb(255 255 255 / 0.38);
+}
+
+/* divider between the input row and the controls */
+.control-panel .border-b {
+  border-color: rgb(255 255 255 / 0.12) !important;
 }

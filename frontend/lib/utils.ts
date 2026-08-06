@@ -71,6 +71,35 @@ export const getAppConfig = cache(async (headers: Headers): Promise<AppConfig> =
 });
 
 /**
+ * Accent custom properties as an inline style object for the <html> element.
+ *
+ * Previously these were emitted as a <style> tag inside <head>. Browser
+ * extensions (cookie-banner blockers, for one) inject their own <style> into
+ * <head> before React hydrates, which shifts our tag and trips a hydration
+ * mismatch. Inline custom properties on <html> avoid the problem entirely -
+ * there is no element left for an extension to collide with, and <html>
+ * already carries suppressHydrationWarning.
+ *
+ * The theme is forced dark (the backdrop photo demands it), so the dark accent
+ * is the one that applies; `accent` is the fallback.
+ *
+ * @param appConfig - The app configuration
+ * @returns A style object of CSS custom properties
+ */
+export function getStyleVars(appConfig: AppConfig): React.CSSProperties {
+  const primary = appConfig.accentDark ?? appConfig.accent;
+
+  if (!primary) {
+    return {};
+  }
+
+  return {
+    '--primary': primary,
+    '--primary-hover': `color-mix(in srgb, ${primary} 80%, #000)`,
+  } as React.CSSProperties;
+}
+
+/**
  * Get styles for the app
  * @param appConfig - The app configuration
  * @returns A string of styles

@@ -33,22 +33,29 @@ export interface AppConfig {
 }
 
 export const APP_CONFIG_DEFAULTS: AppConfig = {
-  companyName: 'Murf AI',
-  pageTitle: 'Voice Agent Starter',
-  pageDescription: 'A voice agent powered by Murf Falcon — the fastest TTS API',
+  companyName: 'Sahayak',
+  pageTitle: 'Sahayak — Disaster Response Helpline',
+  pageDescription: 'Hindi voice assistant for disaster response, powered by Murf Falcon',
 
   supportsChatInput: true,
   supportsVideoInput: true,
   supportsScreenShare: true,
   isPreConnectBufferEnabled: true,
 
-  logo: '/murf-logo.svg',
-  accent: '#6366F1',
-  logoDark: '/murf-logo-dark.svg',
-  accentDark: '#818cf8',
-  startButtonText: 'Start talking',
+  logo: '/sahayak-logo.svg',
+  accent: '#BFD6F5',
+  logoDark: '/sahayak-logo-dark.svg',
+  accentDark: '#D6E6FB',
+  startButtonText: 'बात शुरू करें',
 
-  // optional: audio visualization configuration
+  // radial visualizer, tuned to the same pale blue as the welcome beacon
+  audioVisualizerType: 'radial',
+  audioVisualizerColor: '#BFD6F5',
+  audioVisualizerColorDark: '#D6E6FB',
+  audioVisualizerRadialBarCount: 32,
+  audioVisualizerRadialRadius: 100,
+
+  // other options:
   // audioVisualizerType: 'bar',
   // audioVisualizerColor: '#002cf2',
   // audioVisualizerColorDark: '#1fd5f9',

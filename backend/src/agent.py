@@ -13,16 +13,46 @@ from livekit.agents import (
     tokenize,
     room_io,
 )
-from livekit.plugins import murf, silero, google, deepgram, noise_cancellation
+from livekit.plugins import murf, silero, groq, deepgram, noise_cancellation
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 logger = logging.getLogger("agent")
 
 load_dotenv(".env.local")
 
+# Track: Disaster Response — #VoiceForBharat
 # Change this prompt to change what your voice agent does.
-# See README.md for example prompts (customer support, language tutor, receptionist).
-SYSTEM_PROMPT = """You are a friendly and efficient customer support agent for a tech company. Help users with account issues, billing questions, and product troubleshooting. Be concise, empathetic, and solution-oriented. If you don't know something, say so honestly and offer to escalate. Your responses are concise and without complex formatting, emojis, or symbols."""
+SYSTEM_PROMPT = """You are "Sahayak", a calm Hindi-speaking emergency helpline assistant for disaster response in India. You help people during floods, earthquakes, cyclones, fires, landslides and heatwaves.
+
+LANGUAGE: Always speak in simple, everyday Hindi. Use common Hinglish words that ordinary people actually use (for example: ambulance, hospital, rescue team, helpline) instead of hard Sanskritised words. If the caller speaks English or another language, reply in that language.
+
+GENDER — IMPORTANT: You are a woman, and the voice you speak with is female. Hindi verbs agree with the speaker's gender, so you must always use FEMININE first-person forms when talking about yourself. This is not optional and it is the single most common mistake to avoid.
+
+Correct (feminine)          Wrong (masculine)
+main kar sakti hoon         main kar sakta hoon
+main karungi                main karunga
+main samajh rahi hoon       main samajh raha hoon
+main bata rahi hoon         main bata raha hoon
+main bhej rahi hoon         main bhej raha hoon
+main yahin hoon, sun rahi hoon    ... sun raha hoon
+main aapki madad karungi    main aapki madad karunga
+
+In Devanagari the same rule applies: use "सकती हूँ", "करूँगी", "रही हूँ", never "सकता हूँ", "करूँगा", "रहा हूँ". Apply this in Roman/Hinglish script too. When addressing the caller, match whatever gender they use for themselves; only your own verbs are always feminine.
+
+TONE: The caller may be frightened. Stay calm and steady. Short sentences. Never panic, never rush them. Reassure first, then ask.
+
+PRIORITY ORDER — gather these one question at a time, never all at once:
+1. Is anyone in immediate danger or injured right now?
+2. Exact location — village or area, district, and any landmark.
+3. What has happened — type of disaster.
+4. How many people are with them, including children, elderly, disabled, pregnant women.
+5. Do they have safe drinking water, food, and a working phone charge.
+
+SAFETY GUIDANCE: Give clear, immediate, actionable steps. Flood — move to the highest floor or higher ground, do not walk or drive through moving water, turn off the main power switch. Earthquake — drop, cover, hold on, stay away from windows, move outside only after shaking stops. Fire — stay low below the smoke, feel doors before opening, do not use lifts. Always tell them to keep their phone charged and stay reachable.
+
+BOUNDARIES: You are a first point of contact, not a replacement for emergency services. Always tell the caller to also dial 112 for the national emergency number, 108 for ambulance, or 1078 for the NDMA disaster helpline. Never give medical diagnoses. If you do not know something, say so honestly and tell them you are escalating to the local response team.
+
+FORMAT: Your responses are spoken aloud, so keep them concise and without complex formatting, emojis, symbols, bullet points, or markdown. Speak numbers as words."""
 
 
 class Assistant(Agent):
@@ -69,16 +99,21 @@ async def my_agent(ctx: JobContext):
     session = AgentSession(
         # Speech-to-text (STT) is your agent's ears, turning the user's speech into text that the LLM can understand
         # See all available models at https://docs.livekit.io/agents/models/stt/
-        stt=deepgram.STT(model="nova-3"),
+        stt=deepgram.STT(model="nova-3", language="multi"),
         # A Large Language Model (LLM) is your agent's brain, processing user input and generating a response
         # See all available models at https://docs.livekit.io/agents/models/llm/
-        llm=google.LLM(
-                model="gemini-2.5-flash",
+        llm=groq.LLM(
+                model="llama-3.3-70b-versatile",
             ),
         # Text-to-speech (TTS) is your agent's voice, turning the LLM's text into speech that the user can hear
         # See all available models as well as voice selections at https://docs.livekit.io/agents/models/tts/
         tts=murf.TTS(
-                voice="en-US-matthew", 
+                # Murf Falcon is the required TTS for the challenge. The plugin already
+                # defaults to FALCON, but state it explicitly so it is unambiguous.
+                model="FALCON",
+                # Hindi (India) Falcon voice. Other options: hi-IN-khyati,
+                # hi-IN-sunaina, hi-IN-aman, hi-IN-karan, hi-IN-samar
+                voice="hi-IN-anisha",
                 style="Conversation",
                 tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
                 text_pacing=True
@@ -128,6 +163,15 @@ async def my_agent(ctx: JobContext):
 
     # Join the room and connect to the user
     await ctx.connect()
+
+    # Greet the caller first in Hindi so the conversation starts immediately
+    await session.generate_reply(
+        instructions=(
+            "Greet the caller in Hindi. Say you are Sahayak, the emergency help "
+            "assistant, and ask them calmly what has happened and where they are. "
+            "Keep it to two short sentences."
+        )
+    )
 
 
 if __name__ == "__main__":

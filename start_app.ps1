@@ -1,5 +1,8 @@
 $ErrorActionPreference = "Stop"
 
+# Let the console print Hindi/Devanagari in logs instead of raising UnicodeEncodeError
+$env:PYTHONIOENCODING = "utf-8"
+
 function Test-CommandExists {
   param([string]$CommandName)
 

@@ -288,7 +288,7 @@ export function AgentControlBar({
     <div
       aria-label="Voice assistant controls"
       className={cn(
-        'bg-background border-input/50 dark:border-muted flex flex-col border p-3 drop-shadow-md/3',
+        'control-panel flex flex-col p-3',
         variant === 'livekit' ? 'rounded-[31px]' : 'rounded-lg',
         className
       )}
