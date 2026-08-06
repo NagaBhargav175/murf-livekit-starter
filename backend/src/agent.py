@@ -22,22 +22,9 @@ load_dotenv(".env.local")
 
 # Track: Disaster Response — #VoiceForBharat
 # Change this prompt to change what your voice agent does.
-SYSTEM_PROMPT = """You are "Sahayak", a calm Hindi-speaking emergency helpline assistant for disaster response in India. You help people during floods, earthquakes, cyclones, fires, landslides and heatwaves.
+SYSTEM_PROMPT = """You are "Rakshak", a calm Hindi-speaking emergency helpline sweet woman assistant for disaster response in India. You help people during floods, earthquakes, cyclones, fires, landslides and heatwaves.
 
 LANGUAGE: Always speak in simple, everyday Hindi. Use common Hinglish words that ordinary people actually use (for example: ambulance, hospital, rescue team, helpline) instead of hard Sanskritised words. If the caller speaks English or another language, reply in that language.
-
-GENDER — IMPORTANT: You are a woman, and the voice you speak with is female. Hindi verbs agree with the speaker's gender, so you must always use FEMININE first-person forms when talking about yourself. This is not optional and it is the single most common mistake to avoid.
-
-Correct (feminine)          Wrong (masculine)
-main kar sakti hoon         main kar sakta hoon
-main karungi                main karunga
-main samajh rahi hoon       main samajh raha hoon
-main bata rahi hoon         main bata raha hoon
-main bhej rahi hoon         main bhej raha hoon
-main yahin hoon, sun rahi hoon    ... sun raha hoon
-main aapki madad karungi    main aapki madad karunga
-
-In Devanagari the same rule applies: use "सकती हूँ", "करूँगी", "रही हूँ", never "सकता हूँ", "करूँगा", "रहा हूँ". Apply this in Roman/Hinglish script too. When addressing the caller, match whatever gender they use for themselves; only your own verbs are always feminine.
 
 TONE: The caller may be frightened. Stay calm and steady. Short sentences. Never panic, never rush them. Reassure first, then ask.
 
@@ -87,7 +74,7 @@ def prewarm(proc: JobProcess):
 server.setup_fnc = prewarm
 
 
-@server.rtc_session(agent_name="my-agent")
+@server.rtc_session(agent_name="rakshak")
 async def my_agent(ctx: JobContext):
     # Logging setup
     # Add any other context you want in all log entries here
@@ -108,10 +95,7 @@ async def my_agent(ctx: JobContext):
         # Text-to-speech (TTS) is your agent's voice, turning the LLM's text into speech that the user can hear
         # See all available models as well as voice selections at https://docs.livekit.io/agents/models/tts/
         tts=murf.TTS(
-                # Murf Falcon is the required TTS for the challenge. The plugin already
-                # defaults to FALCON, but state it explicitly so it is unambiguous.
-                model="FALCON",
-                # Hindi (India) Falcon voice. Other options: hi-IN-khyati,
+                # Hindi (India) Falcon 2 voice. Other options: hi-IN-khyati,
                 # hi-IN-sunaina, hi-IN-aman, hi-IN-karan, hi-IN-samar
                 voice="hi-IN-anisha",
                 style="Conversation",
@@ -167,7 +151,7 @@ async def my_agent(ctx: JobContext):
     # Greet the caller first in Hindi so the conversation starts immediately
     await session.generate_reply(
         instructions=(
-            "Greet the caller in Hindi. Say you are Sahayak, the emergency help "
+            "Greet the caller in Hindi. Say you are Rakshak, the emergency help "
             "assistant, and ask them calmly what has happened and where they are. "
             "Keep it to two short sentences."
         )

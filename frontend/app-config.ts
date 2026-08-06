@@ -33,8 +33,8 @@ export interface AppConfig {
 }
 
 export const APP_CONFIG_DEFAULTS: AppConfig = {
-  companyName: 'Sahayak',
-  pageTitle: 'Sahayak — Disaster Response Helpline',
+  companyName: 'Rakshak',
+  pageTitle: 'Rakshak — Disaster Response Helpline',
   pageDescription: 'Hindi voice assistant for disaster response, powered by Murf Falcon',
 
   supportsChatInput: true,
@@ -42,9 +42,9 @@ export const APP_CONFIG_DEFAULTS: AppConfig = {
   supportsScreenShare: true,
   isPreConnectBufferEnabled: true,
 
-  logo: '/sahayak-logo.svg',
+  logo: '/rakshak-logo.svg',
   accent: '#BFD6F5',
-  logoDark: '/sahayak-logo-dark.svg',
+  logoDark: '/rakshak-logo-dark.svg',
   accentDark: '#D6E6FB',
   startButtonText: 'बात शुरू करें',
 

@@ -95,7 +95,7 @@ pnpm dev
 ### Environment variables
 Copy `frontend/.env.example` to `frontend/.env.local`. Required:
 - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-- `AGENT_NAME` (optional — set to `my-agent` for explicit dispatch)
+- `AGENT_NAME` — set to `rakshak` to match the agent registered in `backend/src/agent.py`
 
 ### Linting
 ```bash

@@ -58,7 +58,7 @@ export const WelcomeView = ({
         <Beacon />
 
         <h1 className="mt-10 text-6xl leading-none font-semibold tracking-tight text-white/95 [text-shadow:0_2px_40px_rgb(6_12_24/0.85)] sm:text-7xl">
-          सहायक
+          रक्षक
         </h1>
 
         <Button

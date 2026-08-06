@@ -1,6 +1,6 @@
 <div align="center">
 
-# सहायक · Sahayak
+# रक्षक · Rakshak
 
 **A Hindi-speaking emergency helpline voice agent for disaster response**
 
@@ -12,7 +12,7 @@ Built for [10 Days of Voice Agents — #VoiceForBharat](https://github.com/murf-
 [![LiveKit](https://img.shields.io/badge/Transport-LiveKit-002cf2?style=flat-square)](https://docs.livekit.io)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](https://opensource.org/licenses/MIT)
 
-![Sahayak](docs/screenshot-welcome.png)
+![Rakshak](docs/screenshot-welcome.png)
 
 </div>
 
@@ -24,7 +24,7 @@ When a flood, earthquake, or fire hits an Indian village, the person calling for
 shouldn't have to speak English, and shouldn't have to type anything. They should just
 be able to talk.
 
-**Sahayak** is a voice agent that answers in Hindi, stays calm, and walks a caller
+**Rakshak** is a voice agent that answers in Hindi, stays calm, and walks a caller
 through an emergency. It asks one question at a time instead of overwhelming someone
 who is already frightened, gives immediate safety instructions for the specific
 disaster, and always points to the real emergency numbers — **112**, **108**, **1078**.
@@ -158,7 +158,7 @@ GROQ_API_KEY=your_groq_api_key
 LIVEKIT_URL=wss://your-project.livekit.cloud
 LIVEKIT_API_KEY=your_livekit_api_key
 LIVEKIT_API_SECRET=your_livekit_api_secret
-AGENT_NAME=my-agent
+AGENT_NAME=rakshak
 ```
 
 > [!IMPORTANT]
@@ -203,7 +203,7 @@ pnpm dev
 
 Go to **http://localhost:3000**, click **बात शुरू करें**, and allow microphone access.
 
-Sahayak greets you first in Hindi. Try saying:
+Rakshak greets you first in Hindi. Try saying:
 
 > मेरे गाँव में बाढ़ आ गई है
 
@@ -256,7 +256,7 @@ $env:PYTHONIOENCODING = "utf-8"
 
 <br>
 
-Almost always `AGENT_NAME`. It must be set to `my-agent` in `frontend/.env.local` to
+Almost always `AGENT_NAME`. It must be set to `rakshak` in `frontend/.env.local` to
 match the name registered in [`backend/src/agent.py`](backend/src/agent.py).
 
 </details>
