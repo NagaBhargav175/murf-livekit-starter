@@ -125,8 +125,8 @@
 
 /* ---------------------------------------------------------------------------
    Scene background + "oily" glass surfaces
-   Backdrop is a pure CSS gradient - no photo. The glass surfaces below still
-   read because the radials give the blur something to pick up.
+   Backdrop photo lives at public/hero.png. The gradient base underneath is a
+   fallback so the UI never looks broken if the file goes missing.
 --------------------------------------------------------------------------- */
 
 .bg-scene {
@@ -135,9 +135,11 @@
   z-index: -10;
   background-color: #070b12;
   background-image:
-    radial-gradient(ellipse 110% 70% at 50% 12%, #1e2c48 0%, transparent 62%),
-    radial-gradient(ellipse 80% 55% at 50% 52%, #17263f 0%, transparent 72%),
-    radial-gradient(ellipse 120% 60% at 50% 100%, #0a1020 0%, transparent 70%);
+    radial-gradient(ellipse 120% 80% at 50% 15%, #1b2740 0%, transparent 60%),
+    radial-gradient(ellipse 90% 60% at 50% 55%, #16243c 0%, transparent 70%),
+    url('/hero.png');
+  background-size: cover, cover, cover;
+  background-position: center, center, center 40%;
   background-repeat: no-repeat;
 }
 

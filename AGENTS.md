@@ -7,7 +7,9 @@ This is a monorepo for a voice AI agent starter, powered by Murf Falcon TTS and 
 ```
 murf-livekit-starter/
 ├── backend/          # Python voice agent (LiveKit Agents + Murf Falcon TTS)
-│   ├── src/agent.py  # Agent entrypoint — all pipeline config lives here
+│   ├── src/agent.py  # Agent entrypoint — pipeline config and silence handling
+│   ├── src/prompt.py # Persona, guardrails, escalation script, greeting
+│   ├── scripts/      # red_team.py, language_check.py
 │   └── tests/        # LLM-judged eval tests
 ├── frontend/         # Next.js UI (LiveKit Agents UI components)
 │   ├── app/          # Pages and API routes
@@ -29,7 +31,9 @@ murf-livekit-starter/
 
 ### Key file: `backend/src/agent.py`
 This is the single entrypoint. It contains:
-- `SYSTEM_PROMPT` — controls the agent's behavior (change this to change the use case)
+- Pipeline config (STT, LLM, TTS, VAD, turn detection)
+- `SilenceGuard` — re-prompts a silent caller twice, then closes the call
+- `SYSTEM_PROMPT` now lives in `backend/src/prompt.py`, not here
 - `Assistant` class — extends `Agent`, where tools are added via `@function_tool`
 - `my_agent()` — sets up the voice pipeline (STT → LLM → TTS) and connects to LiveKit
 - `prewarm()` — pre-loads the Silero VAD model
@@ -106,7 +110,10 @@ pnpm format:check # Prettier
 ## Common tasks
 
 ### Change what the agent does
-Edit `SYSTEM_PROMPT` in `backend/src/agent.py`. See `backend/README.md` for example prompts.
+Edit `SYSTEM_PROMPT` in `backend/src/prompt.py`. It is organised as IDENTITY,
+OBJECTIVES, KNOWLEDGE, LANGUAGE, GUARDRAILS, STYLE — keep that structure.
+After changing guardrails, re-run `uv run python scripts/red_team.py` from
+`backend/` and check the regenerated `RED_TEAM.md`.
 
 ### Change the voice
 Edit the `voice` argument in `murf.TTS(...)` in `backend/src/agent.py`. Browse voices at https://murf.ai/api/docs/voices-styles/voice-library.
@@ -115,7 +122,8 @@ Edit the `voice` argument in `murf.TTS(...)` in `backend/src/agent.py`. Browse v
 Add a method to the `Assistant` class in `backend/src/agent.py` with the `@function_tool` decorator. There's a commented example (weather lookup) in the file. Import `function_tool` and `RunContext` from `livekit.agents`.
 
 ### Switch the LLM
-Replace the `llm=google.LLM(...)` call in `agent.py`. For OpenAI: install `livekit-agents[openai]`, set `OPENAI_API_KEY`, import `openai` from `livekit.plugins`, and use `openai.LLM(...)`.
+Replace the `llm=google.LLM(...)` call in `agent.py` (currently Gemini 2.5 Flash
+with `thinking_budget=0` for voice latency). For OpenAI: install `livekit-agents[openai]`, set `OPENAI_API_KEY`, import `openai` from `livekit.plugins`, and use `openai.LLM(...)`.
 
 ### Change frontend branding
 Edit `frontend/app-config.ts` — company name, page title, logo paths, accent colors, button text, visualizer type.

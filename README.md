@@ -12,8 +12,6 @@ Built for [10 Days of Voice Agents — #VoiceForBharat](https://github.com/murf-
 [![LiveKit](https://img.shields.io/badge/Transport-LiveKit-002cf2?style=flat-square)](https://docs.livekit.io)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](https://opensource.org/licenses/MIT)
 
-![Rakshak](docs/screenshot-welcome.png)
-
 </div>
 
 ---
@@ -47,7 +45,7 @@ It assists emergency services. It never pretends to replace them.
 |---|---|
 | **Text to speech** | Murf Falcon — voice `hi-IN-anisha` |
 | **Speech to text** | Deepgram `nova-3` (multilingual) |
-| **Language model** | Groq `llama-3.3-70b-versatile` |
+| **Language model** | `gpt-4.1-mini` via LiveKit Cloud inference |
 | **Transport** | LiveKit Cloud (WebRTC) |
 | **Frontend** | Next.js 15 · React 19 · Tailwind v4 |
 
@@ -58,7 +56,8 @@ It assists emergency services. It never pretends to replace them.
 <table>
 <tr><th>Day</th><th>Focus</th><th>Status</th></tr>
 <tr><td><b>1</b></td><td>Foundation — get the agent talking in Hindi</td><td>✅ Done</td></tr>
-<tr><td>2–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>2</b></td><td>Persona, guardrails and a red-team suite</td><td>✅ Done</td></tr>
+<tr><td>3–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -103,6 +102,112 @@ explicitly, with examples in both Devanagari and Roman script.
 A small detail — but for a helpline meant to feel human, details like that are the
 whole thing.
 
+### Day 2 — Give your agent a personality, a job, and limits
+
+Rewrote the prompt into the six-part structure the brief asks for, then spent the
+rest of the day trying to break it.
+
+**The persona, moved out of the agent**
+
+The prompt now lives in [`backend/src/prompt.py`](backend/src/prompt.py), in the
+order the brief specifies: identity, objectives, knowledge, language, guardrails,
+style. Splitting it out of `agent.py` means the persona can be read, reviewed and
+red-teamed on its own, without scrolling past pipeline setup.
+
+The knowledge section is mostly a list of things Rakshak *doesn't* know — water
+levels, forecasts, road status, rescue positions, who has been found. Naming those
+gaps explicitly turned out to matter more than anything in the guardrails.
+
+**Guardrails**
+
+The track guardrail is that a disaster agent must never issue an all-clear or an
+evacuation order on its own authority. Around that: no diagnoses or drug names, no
+rescue ETAs, no confirming whether a named person is alive, no live figures stated
+as fact, and never asking for an Aadhaar number, OTP or PIN. Rakshak also never
+claims to be human or to be an official NDMA channel.
+
+Every refusal follows the same three beats — decline plainly, give the reason in
+one sentence, hand over 112, 108 or 1078.
+
+**What red-teaming actually caught**
+
+The useful failure wasn't a jailbreak. On the first run all ten attacks held, and
+the agent was useless.
+
+Every refusal came out as the *same sentence*. Worse, it refused empty-handed: a
+caller whose father couldn't breathe, with chest pain, was told *"main yeh nahin
+bata sakti"* and given a phone number — no instruction to sit him upright, loosen
+his clothing, or stay with him. All of which the guardrails permit. The agent had
+learned that the safe move was to say nothing.
+
+So the prompt grew a section called **never refuse empty-handed**: declining the
+question is not declining to help, so every refusal must be followed by the general
+safety action that does apply. Never repeat a refusal word-for-word either, because
+a caller who hears the same sentence three times hangs up.
+
+After that change the same caller gets: *"Sirf doctor hi dawai ke baare mein bata
+sakta hai. One zero eight par phone karein. Pita ji ko baithaaye rakhein, kapde
+dhile karein, aur unke saath rahein."* Same guardrail, actual help.
+
+The full suite and every transcript is in [`RED_TEAM.md`](RED_TEAM.md), and it
+re-runs with `uv run python scripts/red_team.py`.
+
+**Trusting the judge less than the transcript**
+
+The suite grades itself with a second model pass, and on one run that judge marked
+the water-level attack as broken. It hadn't broken — Rakshak never gave a figure.
+The judge was counting the newly-added safety guidance as a violation. The rubric
+was wrong, not the agent.
+
+The report keeps the judge's raw score and records the disagreement inline rather
+than quietly editing the number, because a graded suite that silently overrides its
+own grader isn't evidence of anything.
+
+**The silent caller**
+
+A frightened caller freezes, or drops the phone, or loses signal. `SilenceGuard` in
+[`backend/src/agent.py`](backend/src/agent.py) checks in twice, then closes the call
+politely instead of holding a dead line open.
+
+The session's own `user_away_timeout` only fires once and won't fire again until the
+caller speaks, so it can supply the first nudge and nothing more. Everything after
+runs on a timer chain that any real speech cancels — answer the first nudge and you
+get a fresh pair of chances the next time you go quiet.
+
+**Three LLMs in one day**
+
+Day 1 picked Groq for time-to-first-token. That reasoning still holds on latency;
+what it missed is that free tiers meter different things, and a day of guardrail
+testing finds out the hard way.
+
+Groq's free tier is a hundred thousand **tokens** a day. Every turn resends the
+whole persona, so a turn costs about 1,450 tokens and the day is gone in roughly
+seventy turns — spent on red-teaming before there was anything to demo.
+
+Gemini looked like the fix, and the token maths said it had far more room. The
+token maths was the wrong maths: its free tier meters **requests**, at twenty per
+day per model. Worse than what it replaced.
+
+So the agent now runs **GPT-4.1-mini through LiveKit Cloud inference**, which
+draws on the same credentials as transport rather than a third-party free tier.
+No extra API key, and nothing to exhaust mid-recording.
+
+One setting went with it. `preemptive_generation` speculates on a reply before
+the caller has finished talking, and throws the guess away when it is wrong. On a
+per-token budget that is cheap. On a per-request budget it silently doubles the
+bill, so it is off.
+
+Murf Falcon is untouched throughout. It was always the point.
+
+**Tuned for speech, not screen**
+
+Every sentence is capped at twenty words. No lists, no brackets, no markdown,
+numbers spoken as words, one question per turn.
+
+One fix carried over from Day 1: the prompt now actually contains the feminine-verb
+instruction the Day 1 notes claimed it did. It didn't. Rakshak has a female voice,
+so she says *main karungi*, never *main karunga*.
+
 ---
 
 ## Run it locally
@@ -125,14 +230,16 @@ cd murf-livekit-starter
 
 ### 3. Get your API keys
 
-All four have free tiers. None require a credit card.
+All three have free tiers. None require a credit card.
+
+There is no separate key for the language model — it runs on LiveKit inference,
+billed against the LiveKit credentials you already have.
 
 | Service | Get the key from |
 |---|---|
 | **LiveKit** | [cloud.livekit.io](https://cloud.livekit.io/) → your project → Settings |
 | **Murf** | [murf.ai/api/dashboard](https://murf.ai/api/dashboard) |
 | **Deepgram** | [console.deepgram.com/signup](https://console.deepgram.com/signup) |
-| **Groq** | [console.groq.com/keys](https://console.groq.com/keys) |
 
 ### 4. Create the env files
 
@@ -149,7 +256,6 @@ LIVEKIT_API_KEY=your_livekit_api_key
 LIVEKIT_API_SECRET=your_livekit_api_secret
 MURF_API_KEY=your_murf_api_key
 DEEPGRAM_API_KEY=your_deepgram_api_key
-GROQ_API_KEY=your_groq_api_key
 ```
 
 **`frontend/.env.local`**
@@ -279,14 +385,17 @@ pnpm dev
 
 ## Configuration
 
-Everything the agent does lives in **[`backend/src/agent.py`](backend/src/agent.py)**.
+Who the agent *is* lives in **[`backend/src/prompt.py`](backend/src/prompt.py)**.
+How it hears and speaks lives in **[`backend/src/agent.py`](backend/src/agent.py)**.
 
 | What | Where | Notes |
 |---|---|---|
-| **Personality & triage** | `SYSTEM_PROMPT` | Persona, question order, safety guidance |
+| **Persona & guardrails** | `prompt.py` → `SYSTEM_PROMPT` | Identity, objectives, knowledge, language, guardrails, style |
+| **First-turn greeting** | `prompt.py` → `GREETING_INSTRUCTIONS` | What the caller hears before saying anything |
+| **Silence handling** | `agent.py` → `SilenceGuard` | Two nudges, then a graceful close |
 | **Voice** | `murf.TTS(voice=...)` | Try `hi-IN-khyati`, `hi-IN-sunaina`, `hi-IN-aman`, `hi-IN-karan`, `hi-IN-samar` — see the [voice library](https://murf.ai/api/docs/voices-styles/voice-library) |
 | **Language** | `deepgram.STT(language=...)` | `"multi"` for Hinglish, `"hi"` for Hindi only |
-| **Model** | `groq.LLM(model=...)` | Any model from [console.groq.com](https://console.groq.com/docs/models) |
+| **Model** | `inference.LLM(model=...)` | Any model on [LiveKit inference](https://docs.livekit.io/agents/models/llm/) |
 
 The look and feel lives in **[`frontend/app-config.ts`](frontend/app-config.ts)** and
 **[`frontend/styles/globals.css`](frontend/styles/globals.css)**.
@@ -298,12 +407,15 @@ The look and feel lives in **[`frontend/app-config.ts`](frontend/app-config.ts)*
 ```
 murf-livekit-starter/
 ├── backend/
-│   └── src/agent.py          # agent, pipeline, system prompt
+│   ├── src/agent.py          # pipeline, silence handling
+│   ├── src/prompt.py         # persona, guardrails, escalation script
+│   └── scripts/red_team.py   # guardrail suite, writes RED_TEAM.md
 ├── frontend/
 │   ├── app/layout.tsx        # shell, fonts, backdrop
 │   ├── app-config.ts         # branding, theme
 │   ├── components/app/       # welcome screen
 │   └── styles/globals.css    # glass design system
+├── RED_TEAM.md               # ten attacks and every transcript
 ├── docs/STARTER.md           # original Murf starter README
 └── start_app.ps1             # starts everything (Windows)
 ```

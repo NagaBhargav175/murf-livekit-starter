@@ -2,3 +2,7 @@
 .env.*
 !.env.example
 .DS_Store
+
+# Raw red-team / language-check runs (RED_TEAM.md is the committed artifact)
+red_team_results.json
+language_check_results.json
