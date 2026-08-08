@@ -57,7 +57,8 @@ It assists emergency services. It never pretends to replace them.
 <tr><th>Day</th><th>Focus</th><th>Status</th></tr>
 <tr><td><b>1</b></td><td>Foundation — get the agent talking in Hindi</td><td>✅ Done</td></tr>
 <tr><td><b>2</b></td><td>Persona, guardrails and a red-team suite</td><td>✅ Done</td></tr>
-<tr><td>3–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>3</b></td><td>Frontend — five call states, mic errors, Hindi UI</td><td>✅ Done</td></tr>
+<tr><td>4–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -207,6 +208,65 @@ numbers spoken as words, one question per turn.
 One fix carried over from Day 1: the prompt now actually contains the feminine-verb
 instruction the Day 1 notes claimed it did. It didn't. Rakshak has a female voice,
 so she says *main karungi*, never *main karunga*.
+
+### Day 3 — Personalise the frontend
+
+The agent could talk. Today it got a face, and — more to the point — it learned to
+say what it is doing.
+
+**Five states, not two**
+
+The starter has one branch: connected or not. That leaves a caller staring at an
+unchanged start button while a call is already on its way, and drops them back to
+the same screen when it ends, with no sign anything happened.
+
+[`useCallPhase`](frontend/hooks/useCallPhase.ts) derives four screens instead —
+ready, connecting, live, ended — and the fifth, a blocked microphone, overrides
+all of them.
+
+The connecting state deliberately covers more than the room handshake. The worker
+takes about twenty seconds to boot, so the room can be connected while nobody is
+on the other end yet. From the caller's side that is still waiting, and showing
+them a live call with silence is worse than saying *कृपया थोड़ा रुकें*.
+
+Driving the flow in a headless browser caught the case reading the code did not:
+for the first second after the tap, `connectionState` is still `Disconnected`
+while the token is fetched. The caller sat on the start screen with a live button
+and could press it twice. That gap is closed now.
+
+**Who is speaking**
+
+A visualiser moves for both parties, which answers nothing. A label does:
+*रक्षक सुन रही हैं — अब आप बोलिए*, *रक्षक सोच रही हैं*, *रक्षक बोल रही हैं*. The
+beacon animation carries the same information for anyone not reading — waiting
+turns, listening breathes, speaking pulses.
+
+**When the microphone is blocked**
+
+The browser remembers a denial per site, so "try again" is a lie — the caller has
+to change a setting, and the screen now tells them which one. Each failure gets
+its own instruction: denied, no device, or already in use by another app.
+
+Underneath all three is a phone number. Someone whose microphone will not work is
+still in an emergency, and the honest answer at that point is *112*, not a retry
+button.
+
+**The end of a call is where the numbers go**
+
+Rakshak assists emergency services and never replaces them. So the last screen is
+not a dead end — it is 112, 108 and 1078 as tap-to-call cards, and only then an
+offer to talk again.
+
+**Notes**
+
+The visualiser shipped as a solid black tile, which sat on the photograph like a
+missing image. It is glass now, so the live call looks like the same product as
+the welcome screen. The end-call label is Hindi, which meant dropping the mono
+font — Commit Mono has no Devanagari, and the fallback plus `tracking-wider`
+pulled the glyphs apart.
+
+Every state was verified by driving Chrome over the DevTools protocol, including
+the denied-microphone path and a 390px phone viewport.
 
 ---
 
@@ -413,7 +473,8 @@ murf-livekit-starter/
 ├── frontend/
 │   ├── app/layout.tsx        # shell, fonts, backdrop
 │   ├── app-config.ts         # branding, theme
-│   ├── components/app/       # welcome screen
+│   ├── components/app/       # welcome, connecting, ended, mic-blocked, status
+│   ├── hooks/useCallPhase.ts # ready / connecting / live / ended
 │   └── styles/globals.css    # glass design system
 ├── RED_TEAM.md               # ten attacks and every transcript
 ├── docs/STARTER.md           # original Murf starter README

@@ -136,10 +136,12 @@
   background-color: #070b12;
   background-image:
     radial-gradient(ellipse 120% 80% at 50% 15%, #1b2740 0%, transparent 60%),
-    radial-gradient(ellipse 90% 60% at 50% 55%, #16243c 0%, transparent 70%),
-    url('/hero.png');
+    radial-gradient(ellipse 90% 60% at 50% 55%, #16243c 0%, transparent 70%), url('/hero.png');
   background-size: cover, cover, cover;
-  background-position: center, center, center 40%;
+  background-position:
+    center,
+    center,
+    center 40%;
   background-repeat: no-repeat;
 }
 
@@ -284,6 +286,49 @@ body {
   mask-image: radial-gradient(circle, black 58%, transparent 78%);
 }
 
+/* Beacon state variants. The bloom carries volume, the sweep carries "waiting".
+   Both stay cool-toned so they read as light inside the photograph rather than
+   as a UI layer sitting on top of it. */
+.beacon-bloom-strong {
+  background: radial-gradient(circle, rgb(206 228 255 / 0.34) 0%, transparent 70%);
+  animation: beacon-breathe 2.4s ease-in-out infinite;
+}
+
+.beacon-bloom-muted {
+  background: radial-gradient(circle, rgb(226 200 190 / 0.14) 0%, transparent 68%);
+  animation: none;
+}
+
+/* One arc travelling the ring - reads as "waiting" without a spinner. */
+.beacon-sweep {
+  border: 1px solid transparent;
+  border-top-color: rgb(255 255 255 / 0.55);
+  border-right-color: rgb(255 255 255 / 0.18);
+  mask-image: radial-gradient(circle, black 58%, transparent 82%);
+  animation: beacon-sweep 1.5s linear infinite;
+}
+
+@keyframes beacon-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.glass-orb-active {
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.6),
+    inset 0 -10px 22px rgb(150 190 240 / 0.18),
+    0 12px 44px rgb(3 7 14 / 0.55),
+    0 0 96px rgb(172 206 246 / 0.3);
+}
+
+.glass-orb-muted {
+  border-color: rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.24),
+    0 12px 44px rgb(3 7 14 / 0.55);
+}
+
 /* Primary action - frosted, weightless, lit from above. */
 .glass-cta {
   background: linear-gradient(
@@ -325,7 +370,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .beacon-bloom {
+  .beacon-bloom,
+  .beacon-bloom-strong,
+  .beacon-sweep,
+  .animate-ping {
     animation: none;
   }
   .glass-cta {
@@ -347,6 +395,23 @@ body {
   [role='button'][aria-disabled='true'] {
     cursor: not-allowed;
   }
+}
+
+/* The stage the visualiser sits on. The vendored block ships this as a solid
+   --background tile, which lands as a black rectangle over the photograph and
+   breaks the glass language the rest of the app is built in. */
+.agent-stage {
+  background: radial-gradient(
+    120% 120% at 50% 0%,
+    rgb(255 255 255 / 0.07) 0%,
+    rgb(190 214 247 / 0.035) 55%,
+    rgb(8 14 26 / 0.14) 100%
+  );
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    0 20px 60px rgb(3 7 14 / 0.5);
 }
 
 /* ---------------------------------------------------------------------------
@@ -406,6 +471,11 @@ body {
   background-color: rgb(255 255 255 / 0.06) !important;
   color: rgb(255 255 255 / 0.75) !important;
   border: 1px solid rgb(255 255 255 / 0.16);
+  /* The label is Devanagari; Commit Mono has no Devanagari, so the mono stack
+     falls through to a system face and tracking-wider pulls it apart. */
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  letter-spacing: normal;
 }
 
 .control-panel [data-slot='button'][data-variant='destructive']:hover:not(:disabled) {
