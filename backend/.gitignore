@@ -31,3 +31,10 @@ KMS
 
 # GitHub CLI
 .github/personal-instructions.md
+
+# Day 4 — caller memory. Real people's locations and household details live
+# here. It is regenerated on first run; it must never be committed.
+data/
+*.db
+*.db-wal
+*.db-shm

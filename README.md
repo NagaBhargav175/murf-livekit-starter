@@ -58,7 +58,8 @@ It assists emergency services. It never pretends to replace them.
 <tr><td><b>1</b></td><td>Foundation — get the agent talking in Hindi</td><td>✅ Done</td></tr>
 <tr><td><b>2</b></td><td>Persona, guardrails and a red-team suite</td><td>✅ Done</td></tr>
 <tr><td><b>3</b></td><td>Frontend — five call states, mic errors, Hindi UI</td><td>✅ Done</td></tr>
-<tr><td>4–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>4</b></td><td>Memory — SQLite, three tools, consent before saving</td><td>✅ Done</td></tr>
+<tr><td>5–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -267,6 +268,77 @@ pulled the glyphs apart.
 
 Every state was verified by driving Chrome over the DevTools protocol, including
 the denied-microphone path and a 390px phone viewport.
+
+### Day 4 — Give the agent a memory that lasts
+
+Rakshak forgot everyone the moment a call ended. On a disaster line that is not
+a missing feature so much as a cost: the second call from the same household
+spends its first minute re-establishing an address the first call already had.
+
+**What is worth keeping**
+
+Four things, and only four: their name, where they are, how many people are with
+them, and who among them cannot move without help.
+
+Not a medical record. If a caller says their father has a heart condition,
+Rakshak helps with it and lets it go when the call ends. *Who cannot walk out on
+their own* is a mobility need and is worth carrying. *What is wrong with them* is
+a diagnosis, and this agent does not keep those. The tool takes four named
+arguments rather than a free-text field, so there is nowhere for a stray medical
+note to land, and [`_clean_facts`](backend/src/memory.py) drops unknown keys
+again on the way in.
+
+**Three functions, no prompt-stuffing**
+
+The record never reaches the model through the system prompt. It arrives only
+when the model calls [`recall_caller`](backend/src/tools.py), and it is written
+only when the model calls `remember_caller`. `forget_caller` deletes everything.
+
+The lookup starts before the greeting is generated, so by the time the model asks
+who this is, the answer is already waiting and the caller hears no gap.
+
+**Asking first is enforced, not requested**
+
+A prompt is a request. `remember_caller` takes a `caller_agreed` flag, and
+[`CallerMemory.save`](backend/src/memory.py) raises rather than writes without
+it. If the caller says no, that sets a latch on the session which keeps refusing
+for the rest of the call, whatever the model does next — a refusal you have to
+repeat is not a refusal that was heard.
+
+The prompt also says when to ask: near the end, once the urgent part is handled.
+Nobody in rising water should be asked for filing consent first.
+
+**Knowing who is calling**
+
+The room is new every call, so the participant identity is the only thing that
+carries across, and the token route now mints it into a cookie. It identifies a
+browser rather than a person, which is the honest guarantee here and the reason
+nothing sensitive is keyed to it.
+
+The old starter identity was `voice_assistant_user_<random 0-9999>`. Ten thousand
+values across every visitor is a birthday collision waiting to hand one caller
+another household's address, so memory now stays switched off entirely unless the
+identity is one this project minted.
+
+**Verified**
+
+Two calls, with the worker killed and restarted in between:
+
+```
+call 1   agent.tools  no record for caller_6323b5d1…
+         → record written, worker fully stopped, new process started
+call 2   agent.tools  recalled       caller_6323b5d1…
+```
+
+and what she actually said on the second call:
+
+> नमस्ते रमेश जी, पिछली बार आप रामपुर, बाराबंकी से बात कर रहे थे और आपके साथ
+> पाँच लोग थे जिसमें दादी चल नहीं सकतीं। क्या अभी भी आप वहीँ हैं?
+
+Every stored fact used, and the address confirmed rather than asked for again.
+
+The database is gitignored. It holds real people's locations, so it never goes
+near the repository.
 
 ---
 

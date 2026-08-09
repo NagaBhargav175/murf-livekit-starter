@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 
 from dotenv import load_dotenv
 from livekit import rtc
@@ -18,12 +19,14 @@ from livekit.agents import (
 from livekit.plugins import deepgram, murf, noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
+from memory import CallerMemory, SessionMemory
 from prompt import (
     GREETING_INSTRUCTIONS,
     SILENCE_NUDGES,
     SILENCE_SIGN_OFF,
     SYSTEM_PROMPT,
 )
+from tools import build_memory_tools
 
 logger = logging.getLogger("agent")
 
@@ -37,25 +40,18 @@ load_dotenv(".env.local")
 
 
 class Assistant(Agent):
-    def __init__(self) -> None:
-        super().__init__(instructions=SYSTEM_PROMPT)
+    """Rakshak.
 
-    # To add tools, use the @function_tool decorator.
-    # Here's an example that adds a simple weather tool.
-    # You also have to add `from livekit.agents import function_tool, RunContext` to the top of this file
-    # @function_tool
-    # async def lookup_weather(self, context: RunContext, location: str):
-    #     """Use this tool to look up current weather information in the given location.
-    #
-    #     If the location is not supported by the weather service, the tool will indicate this. You must tell the user the location's weather is unavailable.
-    #
-    #     Args:
-    #         location: The location to look up weather information for (e.g. city name)
-    #     """
-    #
-    #     logger.info(f"Looking up weather for {location}")
-    #
-    #     return "sunny with a temperature of 70 degrees."
+    ``memory`` is optional so the agent can still be constructed without a
+    caller — the persona tests do exactly that. With no store there are no memory
+    tools at all, which is safer than tools that exist but fail when called.
+    """
+
+    def __init__(self, memory: SessionMemory | None = None) -> None:
+        super().__init__(
+            instructions=SYSTEM_PROMPT,
+            tools=build_memory_tools(memory) if memory is not None else [],
+        )
 
 
 class SilenceGuard:
@@ -112,9 +108,54 @@ class SilenceGuard:
 
 server = AgentServer()
 
+# One store per worker process. Each operation opens its own short-lived
+# connection, so this holds configuration rather than a live handle.
+caller_store = CallerMemory()
+
+# The token endpoint mints identities of the form caller_<32 hex>. Anything else
+# — a sandbox token, a hand-rolled client — is not a stable identity we minted,
+# and the old starter format drew from a pool of ten thousand, so two unrelated
+# browsers could collide onto one record. A caller reading back someone else's
+# household is a worse failure than a caller not being remembered, so memory
+# stays off unless the identity is one of ours.
+CALLER_ID_PATTERN = re.compile(r"^caller_[0-9a-f]{32}$")
+
+# A participant is already in the room by the time the job is dispatched, so this
+# should return at once. The bound is only here so a stuck join cannot hold the
+# call open with nobody hearing anything.
+PARTICIPANT_WAIT_TIMEOUT = 10.0
+
 
 def prewarm(proc: JobProcess):
     proc.userdata["vad"] = silero.VAD.load()
+
+
+async def open_caller_memory(ctx: JobContext) -> SessionMemory | None:
+    """Identify the caller and warm their record up before the greeting.
+
+    Returns None when we cannot safely identify them, in which case the call runs
+    with no memory tools — Rakshak simply treats them as new.
+    """
+    try:
+        participant = await asyncio.wait_for(
+            ctx.wait_for_participant(), timeout=PARTICIPANT_WAIT_TIMEOUT
+        )
+    except (TimeoutError, asyncio.TimeoutError):
+        logger.warning("no participant joined in time, running without memory")
+        return None
+
+    identity = participant.identity
+    if not CALLER_ID_PATTERN.match(identity):
+        logger.info(
+            "identity %r is not a minted caller id, running without memory", identity
+        )
+        return None
+
+    memory = SessionMemory(caller_store, identity)
+    # Kick the lookup off now, so it is finished by the time the model asks for
+    # it and the caller hears no gap where the query would have been.
+    memory.start_prefetch()
+    return memory
 
 
 server.setup_fnc = prewarm
@@ -181,9 +222,22 @@ async def my_agent(ctx: JobContext):
     # # Start the avatar and wait for it to join
     # await avatar.start(session, room=ctx.room)
 
+    # Join the room before starting the session. The caller's identity only
+    # exists once they are in the room, and the agent has to be built around it:
+    # who is calling decides whether there are memory tools at all.
+    await ctx.connect()
+
+    try:
+        memory = await open_caller_memory(ctx)
+    except Exception:
+        # A database problem is not a reason to drop an emergency call. Run the
+        # call without memory and let the caller be treated as new.
+        logger.exception("caller memory unavailable, continuing without it")
+        memory = None
+
     # Start the session, which initializes the voice pipeline and warms up the models
     await session.start(
-        agent=Assistant(),
+        agent=Assistant(memory),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
@@ -200,10 +254,9 @@ async def my_agent(ctx: JobContext):
     # Watch for a caller who stops responding
     SilenceGuard(session, ctx).attach()
 
-    # Join the room and connect to the user
-    await ctx.connect()
-
-    # Greet the caller first in Hindi so the conversation starts immediately
+    # Greet the caller first in Hindi so the conversation starts immediately.
+    # This turn calls recall_caller before speaking, which is how a returning
+    # caller gets their name back.
     await session.generate_reply(instructions=GREETING_INSTRUCTIONS)
 
 

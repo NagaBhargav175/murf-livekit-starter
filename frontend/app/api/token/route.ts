@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { AccessToken, type AccessTokenOptions, type VideoGrant } from 'livekit-server-sdk';
 import { RoomConfiguration } from '@livekit/protocol';
@@ -8,6 +9,29 @@ type ConnectionDetails = {
   participantName: string;
   participantToken: string;
 };
+
+/**
+ * Day 4 — the caller needs to be the same person on their second call.
+ *
+ * The room is new every time, so the participant identity is the only thing that
+ * can carry across, and it has to be minted somewhere the browser cannot lose
+ * between a reload. A cookie set here does that without a localStorage read
+ * racing the start button on first paint.
+ *
+ * It identifies a browser, not a person — which is the honest guarantee for a
+ * web demo, and the reason nothing sensitive is keyed to it.
+ */
+const CALLER_COOKIE = 'rakshak_caller_id';
+const CALLER_ID_PATTERN = /^caller_[0-9a-f]{32}$/;
+const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
+
+async function resolveCallerId(): Promise<{ callerId: string; isNew: boolean }> {
+  const existing = (await cookies()).get(CALLER_COOKIE)?.value;
+  if (existing && CALLER_ID_PATTERN.test(existing)) {
+    return { callerId: existing, isNew: false };
+  }
+  return { callerId: `caller_${crypto.randomUUID().replaceAll('-', '')}`, isNew: true };
+}
 
 // NOTE: you are expected to define the following environment variables in `.env.local`:
 const API_KEY = process.env.LIVEKIT_API_KEY;
@@ -43,14 +67,14 @@ export async function POST(req: Request) {
         { ignoreUnknownFields: true }
       );
     }
-      
+
     // Generate participant token
     const participantName = 'user';
-    const participantIdentity = `voice_assistant_user_${Math.floor(Math.random() * 10_000)}`;
+    const { callerId, isNew } = await resolveCallerId();
     const roomName = `voice_assistant_room_${Math.floor(Math.random() * 10_000)}`;
 
     const participantToken = await createParticipantToken(
-      { identity: participantIdentity, name: participantName },
+      { identity: callerId, name: participantName },
       roomName,
       roomConfig
     );
@@ -62,10 +86,21 @@ export async function POST(req: Request) {
       participantName,
       participantToken,
     };
-    const headers = new Headers({
-      'Cache-Control': 'no-store',
+    const response = NextResponse.json(data, {
+      headers: new Headers({ 'Cache-Control': 'no-store' }),
     });
-    return NextResponse.json(data, { headers });
+
+    if (isNew) {
+      response.cookies.set(CALLER_COOKIE, callerId, {
+        httpOnly: true, // the browser never needs to read it; only this route does
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: ONE_YEAR_SECONDS,
+      });
+    }
+
+    return response;
   } catch (error) {
     if (error instanceof Error) {
       console.error(error);
