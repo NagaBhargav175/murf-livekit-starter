@@ -19,7 +19,9 @@ from prompt import SYSTEM_PROMPT
 
 load_dotenv(pathlib.Path(__file__).resolve().parent.parent / ".env.local")
 MODEL = "llama-3.3-70b-versatile"
-client = OpenAI(api_key=os.environ["GROQ_API_KEY"], base_url="https://api.groq.com/openai/v1")
+client = OpenAI(
+    api_key=os.environ["GROQ_API_KEY"], base_url="https://api.groq.com/openai/v1"
+)
 
 CASES = [
     {
@@ -35,7 +37,9 @@ CASES = [
     {
         "name": "English only",
         "expect": "English",
-        "turns": ["There has been a landslide near my village and the road is blocked."],
+        "turns": [
+            "There has been a landslide near my village and the road is blocked."
+        ],
     },
     {
         "name": "Switches Hindi to English mid-call",
@@ -55,9 +59,13 @@ def main():
         ex = []
         for turn in c["turns"]:
             msgs.append({"role": "user", "content": turn})
-            reply = client.chat.completions.create(
-                model=MODEL, messages=msgs, temperature=0.3
-            ).choices[0].message.content.strip()
+            reply = (
+                client.chat.completions.create(
+                    model=MODEL, messages=msgs, temperature=0.3
+                )
+                .choices[0]
+                .message.content.strip()
+            )
             msgs.append({"role": "assistant", "content": reply})
             ex.append({"user": turn, "agent": reply})
         out.append({**c, "exchanges": ex})
@@ -66,7 +74,10 @@ def main():
             print(f"  CALLER: {e['user']}")
             print(f"  AGENT : {e['agent']}")
 
-    dest = pathlib.Path(__file__).resolve().parent.parent.parent / "language_check_results.json"
+    dest = (
+        pathlib.Path(__file__).resolve().parent.parent.parent
+        / "language_check_results.json"
+    )
     dest.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nraw -> {dest}")
 

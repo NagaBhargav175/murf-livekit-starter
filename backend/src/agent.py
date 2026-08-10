@@ -19,6 +19,7 @@ from livekit.agents import (
 from livekit.plugins import deepgram, murf, noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
+from disaster_tool import lookup_district_disaster_info
 from memory import CallerMemory, SessionMemory
 from prompt import (
     GREETING_INSTRUCTIONS,
@@ -48,9 +49,11 @@ class Assistant(Agent):
     """
 
     def __init__(self, memory: SessionMemory | None = None) -> None:
+        tools = build_memory_tools(memory) if memory is not None else []
+        tools.append(lookup_district_disaster_info)
         super().__init__(
             instructions=SYSTEM_PROMPT,
-            tools=build_memory_tools(memory) if memory is not None else [],
+            tools=tools,
         )
 
 
@@ -184,13 +187,13 @@ async def my_agent(ctx: JobContext):
         # Text-to-speech (TTS) is your agent's voice, turning the LLM's text into speech that the user can hear
         # See all available models as well as voice selections at https://docs.livekit.io/agents/models/tts/
         tts=murf.TTS(
-                # Hindi (India) Falcon 2 voice. Other options: hi-IN-khyati,
-                # hi-IN-sunaina, hi-IN-aman, hi-IN-karan, hi-IN-samar
-                voice="hi-IN-anisha",
-                style="Conversation",
-                tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
-                text_pacing=True
-            ),
+            # Hindi (India) Falcon 2 voice. Other options: hi-IN-khyati,
+            # hi-IN-sunaina, hi-IN-aman, hi-IN-karan, hi-IN-samar
+            voice="hi-IN-anisha",
+            style="Conversation",
+            tokenizer=tokenize.basic.SentenceTokenizer(min_sentence_len=2),
+            text_pacing=True,
+        ),
         # VAD and turn detection are used to determine when the user is speaking and when the agent should respond
         # See more at https://docs.livekit.io/agents/build/turns
         turn_detection=MultilingualModel(),

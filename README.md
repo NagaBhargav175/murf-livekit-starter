@@ -59,7 +59,8 @@ It assists emergency services. It never pretends to replace them.
 <tr><td><b>2</b></td><td>Persona, guardrails and a red-team suite</td><td>✅ Done</td></tr>
 <tr><td><b>3</b></td><td>Frontend — five call states, mic errors, Hindi UI</td><td>✅ Done</td></tr>
 <tr><td><b>4</b></td><td>Memory — SQLite, three tools, consent before saving</td><td>✅ Done</td></tr>
-<tr><td>5–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>5</b></td><td>Tools — Open-Meteo live API, emergency shelters, timestamps & graceful fallback</td><td>✅ Done</td></tr>
+<tr><td>6–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -339,6 +340,30 @@ Every stored fact used, and the address confirmed rather than asked for again.
 
 The database is gitignored. It holds real people's locations, so it never goes
 near the repository.
+
+### Day 5 — The Tools
+
+Yesterday Rakshak learned to remember things across calls. Today she learned to fetch live domain data off the internet.
+
+**What lookup Rakshak can't do without**
+
+On a disaster helpline, callers need real-time clarity: *Is there heavy rainfall or flood alert in my district? Where is the nearest emergency relief shelter?*
+
+Rakshak now has a dedicated domain lookup tool [`lookup_district_disaster_info`](backend/src/disaster_tool.py).
+
+**Live API + Local Emergency Shelter Dataset**
+
+- **Live Data**: Uses the **Open-Meteo Public Geocoding & Weather Forecast APIs** (no API key required) to fetch real-time temperature, precipitation (mm), wind speed, and compute live weather hazards (Heavy Rainfall / Flood Risk, High Winds, Extreme Heatwave).
+- **Shelter Registry**: Merges live weather alerts with a curated Indian District Emergency Shelter & Control Room Database (e.g. Rampur, Patna, Wayanad, Shimla, Chennai, Mumbai) providing exact shelter names, addresses, capacities, and district control room numbers (`0595-2350001`, `0612-2210107`, `1078`).
+- **Data Timestamp**: Every response explicitly includes a live IST timestamp (e.g., `10 August 2026, 09:58 PM IST`) so the caller knows exactly when the information was updated.
+
+**Graceful Failure Handling**
+
+If the Open-Meteo API times out or the connection drops, `lookup_district_disaster_info` catches the network error and returns a graceful offline payload. Instead of going silent or inventing weather numbers, Rakshak informs the caller in Hindi that the live weather server is currently unreachable, provides the cached shelter location, and immediately urges them to call emergency helpline **1078** or **112**.
+
+**Tool Chaining with Day 4 Memory**
+
+If a returning caller asks *"Mausam kaisa hai aur shelter kahan hai?"* without specifying their location again, Rakshak uses the district remembered from `recall_caller` (e.g., Rampur) and automatically chains it into `lookup_district_disaster_info(district="Rampur")`.
 
 ---
 
