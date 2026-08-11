@@ -11,6 +11,9 @@ KMS
 .pytest_cache
 .ruff_cache
 
+# Call logs and the do-not-call register hold real phone numbers
+data/
+
 # Claude Code
 .claude/settings.local.json
 .claude/worktrees/

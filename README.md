@@ -58,7 +58,8 @@ It assists emergency services. It never pretends to replace them.
 <table>
 <tr><th>Day</th><th>Focus</th><th>Status</th></tr>
 <tr><td><b>1</b></td><td>Foundation — get the agent talking in Hindi</td><td>✅ Done</td></tr>
-<tr><td>2–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>6</b></td><td>Outbound — the agent places the call</td><td>✅ Done</td></tr>
+<tr><td>7–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -102,6 +103,242 @@ explicitly, with examples in both Devanagari and Roman script.
 
 A small detail — but for a helpline meant to feel human, details like that are the
 whole thing.
+
+### Day 6 — Make outbound calls
+
+Until today Rakshak only ever answered. The person in trouble had to find the
+number, dial it, and already know help existed. That is the wrong way round for
+a flood: by the time someone calls, the water is already in the house.
+
+So Day 6 inverts it. **The district issues a warning and Rakshak rings the
+households on the register before the water arrives** — and follows up
+afterwards with a welfare check on the homes flagged as vulnerable.
+
+**The hard part isn't dialling, it's the first ten seconds**
+
+An outbound call is a stranger's voice on your phone that you did not ask for.
+In India that shape is overwhelmingly a scam, so the opening has to earn the
+call before it asks for anything. Rakshak's opening is **spoken verbatim, not
+generated** — an LLM improvising the compliance-critical sentences will drift,
+and drift here is the difference between a warning and a fraud call:
+
+> नमस्ते सुनीता देवी जी। मैं रक्षक बोल रही हूँ, आपदा चेतावनी सेवा की ओर से, और मैं आपको इसलिए फ़ोन कर रही हूँ क्योंकि **दरभंगा ज़िले में अगले छह घंटों में बाढ़ का पानी आने की चेतावनी** जारी हुई है, और आपका गाँव उस इलाके में है। यह सिर्फ़ एक चेतावनी कॉल है, **इसमें आपसे कोई पैसा या बैंक की जानकारी नहीं माँगी जाएगी**, और अगर आप आगे ऐसी कॉल नहीं चाहते तो बस कहिए **मुझे कॉल मत कीजिए**, मैं आपका नंबर सूची से हटा दूँगी। सबसे ज़रूरी बात, अभी अपने घर की सबसे ऊपरी मंज़िल पर या किसी ऊँची जगह पर चले जाइए।
+
+Who is calling, why this household, and how to make it stop — all inside the
+first two sentences. The life-saving instruction lands immediately after, before
+any question is asked, because in a critical alert that is the only sentence that
+actually matters.
+
+Say *"मुझे कॉल मत कीजिए"* at any point and the agent stops mid-flow, writes the
+number to a do-not-call register, confirms it, and hangs up. It never argues and
+never tries once more — including on a critical alert.
+
+**Telephony**
+
+Twilio Elastic SIP Trunk → LiveKit outbound trunk → SIP participant dialled into
+the agent's room. The agent places the call itself from inside the job, so a
+failure to connect is something it can read and classify rather than a crash.
+`scripts/setup_outbound_trunk.py` registers the trunk for either Twilio or
+Linphone, so the free-tier escape hatch is a one-word env change.
+
+**Outcome handling**
+
+Inbound has one failure mode — nobody calls. Outbound has five, and each one
+means something different:
+
+| Outcome | How it's detected | Retry rule (critical / other) |
+|---|---|---|
+| **Completed** | agent called `end_call` | never |
+| **Opted out** | they asked to be removed | **never**, at any severity |
+| **Busy** | SIP 486 / 600 | 5 tries, 2 min apart / 3 tries, 5 min |
+| **No answer** | SIP 408 / 480 / 487 | 5 tries, 5 min apart / 3 tries, 15 min |
+| **Declined** | SIP 603 — a human pressed reject | 1 extra try / none |
+| **Voicemail** | no speech at all through the opening | 3 tries / 2 tries |
+| **Hung up immediately** | SIP participant disconnects before the alert lands | 3 tries / 2 tries |
+| **Trunk error** | SIP 5xx, 401, 407 | 5 tries, 30s apart — our fault, not theirs |
+
+Critical alerts push harder and come back sooner. A decline gets exactly one
+more ring on an evacuation order and then stops, because a rejection is not
+consent to keep dialling.
+
+Voicemail is the interesting one, because SIP cannot tell you a machine
+answered — the call connects either way. The heuristic: if nobody has made a
+single sound by the end of the opening, leave a compact recorded message with
+the hazard, the action, and 112 / 108 / 1078, then hang up. A human who finally
+speaks up mid-message gets the conversation instead.
+
+**What I learned**
+
+That the interesting problem in outbound isn't telephony, it's consent. The
+technical work was a few hours; the design work was all in what the agent does
+when someone says *no*, and in making sure a warning meant to protect people
+doesn't sound exactly like the fraud calls they've been trained to hang up on.
+
+The other lesson was that SIP tells you exactly what is wrong if you read the
+number. Getting the first call to connect went `404` → `488` → answered:
+**404** because the account existed but no device was registered on it, and
+**488** because the trunk offered plain RTP to an app that requires encrypted
+media. Two rejections that look identical from the outside — a phone that never
+rings — and have nothing to do with each other. Which is the whole argument for
+classifying SIP status codes instead of collapsing them into "call failed".
+
+And the first successful call exercised a path I had written but not expected to
+see: silence all through the opening, so the agent began leaving a voicemail —
+then a voice partway through the message, so it dropped the recording and
+switched to a live conversation. Fifty-three seconds, welfare check logged,
+clean hangup.
+
+---
+
+## Outbound calls
+
+Rakshak places calls as well as answering them. Set this up once:
+
+### 1. Get a SIP trunk
+
+<details>
+<summary><b>Twilio</b> (a trial account works — you can only call numbers you've verified)</summary>
+
+<br>
+
+1. **Buy a number** — Console → Phone Numbers → Buy a number, with **Voice**
+   capability. A trial gives you one free.
+2. **Verify the number you'll be calling** — Console → Phone Numbers → Verified
+   Caller IDs. On a trial Twilio refuses to call anything else.
+3. **Create the trunk** — Console → Elastic SIP Trunking → Trunks → Create.
+   Note the **Termination SIP URI** (`something.pstn.twilio.com`).
+4. **Create a credential list** — Console → Elastic SIP Trunking → Authentication
+   → Credential Lists. Attach it to the trunk under **Termination →
+   Authentication**. This username and password are *not* your Account SID and
+   Auth Token.
+5. **Attach your number** — the trunk's **Numbers** tab.
+
+```env
+SIP_PROVIDER=twilio
+TWILIO_SIP_TERMINATION_URI=your-trunk.pstn.twilio.com
+TWILIO_SIP_USERNAME=your_credential_list_username
+TWILIO_SIP_PASSWORD=your_credential_list_password
+TWILIO_PHONE_NUMBER=+12015551234
+```
+
+</details>
+
+<details open>
+<summary><b>Linphone</b> (free, no card, no phone number — what this project uses)</summary>
+
+<br>
+
+1. Register at [linphone.org](https://linphone.org/en/) for a
+   `sip:<username>@sip.linphone.org` address.
+2. Install the Linphone mobile app and sign in with the same account. Allow
+   microphone access. **The app has to be signed in and showing *Connected***
+   — a SIP registrar answers `404 Not Found` for an account with no device
+   registered on it, so nothing rings.
+3. Nothing to change in the app's encryption settings. The trunk is created with
+   `media_encryption=SIP_MEDIA_ENCRYPT_ALLOW`, which negotiates SRTP when the
+   callee wants it — see the troubleshooting note on `488` below.
+
+```env
+SIP_PROVIDER=linphone
+LINPHONE_USERNAME=your_linphone_username
+LINPHONE_PASSWORD=your_linphone_password
+```
+
+Calls go to a SIP username rather than a phone number, so dial
+`--to your_linphone_username`. The Linphone app on your phone rings.
+
+> [!NOTE]
+> One account is enough — LiveKit authenticates as your account and dials the
+> same username, which routes to the device registered on it. If your phone
+> never rings, make a second Linphone account for the app and dial *that*
+> username instead, keeping the first for the trunk.
+
+</details>
+
+### 2. Register the trunk with LiveKit
+
+```bash
+cd backend
+uv run python scripts/setup_outbound_trunk.py --save
+```
+
+This creates the outbound trunk and writes `SIP_OUTBOUND_TRUNK_ID` into
+`.env.local`. `--list` shows what already exists, `--delete ST_xxx` removes one.
+
+### 3. Start the agent worker, then call
+
+The worker has to be running — the dialer only hands it a job.
+
+```bash
+# Terminal 1
+cd backend
+uv run python src/agent.py dev
+```
+
+```bash
+# Terminal 2
+cd backend
+uv run python scripts/call.py \
+  --to +919876543210 \
+  --alert flood \
+  --name "सुनीता देवी" \
+  --district "दरभंगा" \
+  --village "कमतौल"
+```
+
+Your phone rings, Rakshak opens with who/why/how-to-stop, delivers the alert,
+works through the welfare checklist one question at a time, and logs the outcome.
+
+### Alerts
+
+```bash
+uv run python scripts/call.py --list-alerts
+```
+
+| Key | Severity | Hazard |
+|---|---|---|
+| `flood` | critical | बाढ़ |
+| `dam_release` | critical | बाँध से पानी छोड़ा जाना |
+| `cyclone` | critical | चक्रवात |
+| `landslide` | critical | भूस्खलन |
+| `earthquake_aftershock` | warning | भूकंप के बाद के झटके |
+| `heatwave` | warning | लू |
+| `welfare_check` | advisory | हाल-चाल — the follow-up call |
+
+### Calling a whole district
+
+```bash
+uv run python scripts/call.py --csv households.example.csv --alert cyclone
+```
+
+```csv
+phone,name,district,village,notes
++919876543210,सुनीता देवी,दरभंगा,कमतौल,अकेली बुज़ुर्ग महिला
+```
+
+Only `phone` is required. Numbers on the do-not-call register are skipped
+without dialling.
+
+### Seeing what happened
+
+```bash
+uv run python scripts/call.py --report
+```
+
+Every attempt, its outcome, whether the alert actually landed, and the
+do-not-call register. Phone numbers are masked in the console; the full log is
+in `backend/data/call_log.jsonl`, which is gitignored.
+
+> [!TIP]
+> Retry gaps are minutes long by design, which is unwatchable in a demo.
+> `--retry-delay 5 --max-attempts 2` makes the retry behaviour visible on
+> camera. `--dry-run` resolves a whole campaign without dialling anyone.
+
+> [!IMPORTANT]
+> The call identifies itself as *"आपदा चेतावनी सेवा"* — this project, not a
+> government body. Putting a real authority's name in `ALERT_AUTHORITY_HI` means
+> placing automated calls in that authority's voice, so only do it for one that
+> has actually authorised the campaign.
 
 ---
 
@@ -262,6 +499,62 @@ match the name registered in [`backend/src/agent.py`](backend/src/agent.py).
 </details>
 
 <details>
+<summary><b>Outbound call fails with SIP 404 Not Found</b></summary>
+
+<br>
+
+Nothing is registered on the SIP address you're dialling. The account existing
+is not enough — a device has to be signed in and holding a registration for the
+registrar to have somewhere to route the call.
+
+Open the Linphone app and confirm the account shows **Connected**. If it never
+goes green, the account hasn't been activated (Linphone confirms by email or
+SMS after signup).
+
+</details>
+
+<details>
+<summary><b>Outbound call fails with SIP 488 Not Acceptable Here</b></summary>
+
+<br>
+
+The device is reachable — this is a *media* negotiation failure, not a routing
+one. The Linphone app requires encrypted media by default, and a LiveKit
+outbound trunk offers plain RTP unless told otherwise, so the callee rejects the
+SDP offer and the phone never rings.
+
+Fixed on the trunk rather than the phone, so it works on any handset:
+
+```python
+media_encryption=SIPMediaEncryption.SIP_MEDIA_ENCRYPT_ALLOW
+```
+
+`scripts/setup_outbound_trunk.py` already sets this. If you built a trunk before
+that existed, rebuild it:
+
+```bash
+uv run python scripts/setup_outbound_trunk.py --list
+uv run python scripts/setup_outbound_trunk.py --delete ST_xxxxxxxx
+uv run python scripts/setup_outbound_trunk.py --save
+```
+
+</details>
+
+<details>
+<summary><b>The dialer says "could not dispatch the agent"</b></summary>
+
+<br>
+
+The worker isn't running, or its `agent_name` doesn't match. The dialer only
+hands LiveKit a job — something has to be registered to pick it up.
+
+```bash
+uv run python src/agent.py dev   # wait for "registered worker"
+```
+
+</details>
+
+<details>
 <summary><b>Styles don't update after editing CSS</b></summary>
 
 <br>
@@ -279,14 +572,16 @@ pnpm dev
 
 ## Configuration
 
-Everything the agent does lives in **[`backend/src/agent.py`](backend/src/agent.py)**.
-
 | What | Where | Notes |
 |---|---|---|
-| **Personality & triage** | `SYSTEM_PROMPT` | Persona, question order, safety guidance |
-| **Voice** | `murf.TTS(voice=...)` | Try `hi-IN-khyati`, `hi-IN-sunaina`, `hi-IN-aman`, `hi-IN-karan`, `hi-IN-samar` — see the [voice library](https://murf.ai/api/docs/voices-styles/voice-library) |
-| **Language** | `deepgram.STT(language=...)` | `"multi"` for Hinglish, `"hi"` for Hindi only |
-| **Model** | `groq.LLM(model=...)` | Any model from [console.groq.com](https://console.groq.com/docs/models) |
+| **Persona & voice rules** | [`prompts.py`](backend/src/prompts.py) → `BASE_PERSONA` | Shared by both call directions |
+| **Inbound triage** | [`prompts.py`](backend/src/prompts.py) → `INBOUND_PROMPT` | Question order, safety guidance |
+| **Outbound opening** | [`prompts.py`](backend/src/prompts.py) → `build_opening_script` | The verbatim who / why / how-to-stop |
+| **Hazards** | [`outbound/alerts.py`](backend/src/outbound/alerts.py) → `ALERTS` | Add an alert by adding a dict entry |
+| **Retry policy** | [`outbound/outcomes.py`](backend/src/outbound/outcomes.py) | `_BASE_RULES` and `_CRITICAL_RULES` |
+| **Voice** | [`agent.py`](backend/src/agent.py) → `murf.TTS(voice=...)` | Try `hi-IN-khyati`, `hi-IN-sunaina`, `hi-IN-aman`, `hi-IN-karan`, `hi-IN-samar` — see the [voice library](https://murf.ai/api/docs/voices-styles/voice-library) |
+| **Language** | [`agent.py`](backend/src/agent.py) → `deepgram.STT(language=...)` | `"multi"` for Hinglish, `"hi"` for Hindi only |
+| **Model** | [`agent.py`](backend/src/agent.py) → `groq.LLM(model=...)` | Any model from [console.groq.com](https://console.groq.com/docs/models) |
 
 The look and feel lives in **[`frontend/app-config.ts`](frontend/app-config.ts)** and
 **[`frontend/styles/globals.css`](frontend/styles/globals.css)**.
@@ -298,7 +593,18 @@ The look and feel lives in **[`frontend/app-config.ts`](frontend/app-config.ts)*
 ```
 murf-livekit-starter/
 ├── backend/
-│   └── src/agent.py          # agent, pipeline, system prompt
+│   ├── src/
+│   │   ├── agent.py               # inbound + outbound sessions, pipeline
+│   │   ├── prompts.py             # persona, inbound triage, outbound scripts
+│   │   └── outbound/
+│   │       ├── alerts.py          # hazard catalogue, household record
+│   │       ├── optout.py          # do-not-call register
+│   │       ├── outcomes.py        # SIP codes, retry policy, call log
+│   │       └── dialer.py          # campaign logic + CLI
+│   ├── scripts/
+│   │   ├── setup_outbound_trunk.py  # register the SIP trunk with LiveKit
+│   │   └── call.py                  # place the calls
+│   └── data/                      # call log + opt-out register (gitignored)
 ├── frontend/
 │   ├── app/layout.tsx        # shell, fonts, backdrop
 │   ├── app-config.ts         # branding, theme
