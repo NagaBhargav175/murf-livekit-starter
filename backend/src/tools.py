@@ -133,3 +133,83 @@ def build_memory_tools(memory: SessionMemory) -> list:
         )
 
     return [recall_caller, remember_caller, forget_caller]
+
+
+def build_escalation_tools(user_id: str, escalation_store) -> list:
+    """Bind the create_escalation tool to the active caller session."""
+
+    @function_tool
+    async def create_escalation(
+        caller_agreed: bool,
+        reason_for_escalation: str,
+        situation_summary: str,
+        caller_name: str | None = None,
+        caller_location: str | None = None,
+        contact_number: str | None = None,
+        checked_actions: str | None = None,
+        urgency: str = "high",
+        language: str = "Hindi",
+        preferred_followup: str = "Phone Call",
+    ) -> str:
+        """Create an official human escalation ticket for disaster control & emergency services.
+
+        CALL THIS WHEN:
+        1. Caller asks for a medical diagnosis, medication dose, or describes a red-flag medical condition/severe injury.
+        2. Caller is trapped, injured, requires official rescue team dispatch, asks for casualty/rescue status, or needs a decision an AI cannot make.
+        3. Caller explicitly asks to talk to a human officer or escalate their emergency.
+
+        CRITICAL CONSENT RULE:
+        You MUST ask the caller for permission BEFORE calling this function ("क्या मैं आपकी यह जानकारी आपदा नियंत्रण टीम को भेज दूँ?").
+        Only call this tool if caller_agreed is True. If caller_agreed is False, DO NOT call this tool.
+
+        Args:
+            caller_agreed: Set to True ONLY if the caller explicitly agreed to have their details shared for human escalation.
+            reason_for_escalation: The reason human intervention is required (e.g. "Medical emergency diagnosis requested", "Trapped caller requiring rescue team dispatch").
+            situation_summary: Short, useful summary of who needs help, what happened, and what the agent already checked. Do NOT include passwords, OTPs, PINs, bank details, or Aadhaar numbers.
+            caller_name: Caller's name if provided.
+            caller_location: District, village, area, or landmark.
+            contact_number: Caller's phone number or contact info.
+            checked_actions: Disaster safety instructions already given to caller (e.g. "Instructed to stay on high floor and call 112").
+            urgency: Urgency level - "low", "medium", "high", or "emergency".
+            language: Caller's spoken language (default "Hindi").
+            preferred_followup: Preferred follow-up method ("Phone Call", "SMS", "WhatsApp").
+        """
+        if not caller_agreed:
+            logger.info("Escalation request denied: caller did not consent")
+            return (
+                "Escalation request NOT created because the caller declined consent. "
+                "Do not create an escalation. Inform the caller politely that their details "
+                "were not shared, and urge them to dial 112 or 108 directly for official help."
+            )
+
+        try:
+            record = await escalation_store.create_or_update(
+                user_id=user_id,
+                caller_name=caller_name,
+                caller_location=caller_location,
+                contact_number=contact_number,
+                reason=reason_for_escalation,
+                summary=situation_summary,
+                checked_actions=checked_actions,
+                urgency=urgency,
+                language=language,
+                preferred_followup=preferred_followup,
+            )
+            return (
+                f"SUCCESS: Human escalation ticket created! Reference ID: {record.reference_id}. "
+                f"Status: {record.status.upper()}, Urgency: {record.urgency.upper()}.\n"
+                f"INSTRUCTION FOR SPOKEN RESPONSE TO CALLER:\n"
+                f"Tell the caller in Hindi:\n"
+                f"1. Their report has been sent to the disaster control team for human follow-up.\n"
+                f"2. Give them their exact Reference ID: {record.reference_id}.\n"
+                f"3. Explain clearly that human officers will review it and follow up via {record.preferred_followup}.\n"
+                f"4. Remind them that if danger is immediate, they should also call 112 or 108 directly right now."
+            )
+        except Exception as err:
+            logger.exception("Failed to create escalation ticket: %s", err)
+            return (
+                "Failed to create escalation ticket due to a system error. "
+                "Urge the caller in Hindi to dial 112 or 1078 directly right now."
+            )
+
+    return [create_escalation]

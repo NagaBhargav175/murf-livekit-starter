@@ -61,13 +61,22 @@ export const WelcomeView = ({
           रक्षक
         </h1>
 
-        <Button
-          size="lg"
-          onClick={onStartCall}
-          className="glass-cta mt-12 h-auto w-64 rounded-full bg-transparent py-4 text-sm font-medium tracking-[0.08em] text-white/90 hover:bg-transparent hover:text-white focus-visible:ring-white/25"
-        >
-          {startButtonText}
-        </Button>
+        <div className="mt-12 flex flex-col items-center gap-4 sm:flex-row">
+          <Button
+            size="lg"
+            onClick={onStartCall}
+            className="glass-cta h-auto w-64 rounded-full bg-transparent py-4 text-sm font-medium tracking-[0.08em] text-white/90 hover:bg-transparent hover:text-white focus-visible:ring-white/25"
+          >
+            {startButtonText}
+          </Button>
+
+          <a
+            href="/dashboard"
+            className="inline-flex h-auto items-center justify-center rounded-full border border-slate-200 bg-white px-6 py-3.5 text-xs font-medium tracking-wider text-slate-900 uppercase shadow-lg shadow-white/10 transition-all hover:bg-slate-100"
+          >
+            🛡️ Escalation Dashboard
+          </a>
+        </div>
       </section>
     </div>
   );

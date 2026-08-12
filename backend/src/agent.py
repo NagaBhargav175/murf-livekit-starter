@@ -20,6 +20,7 @@ from livekit.plugins import deepgram, murf, noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 from disaster_tool import lookup_district_disaster_info
+from escalation import EscalationStore
 from memory import CallerMemory, SessionMemory
 from prompt import (
     GREETING_INSTRUCTIONS,
@@ -27,7 +28,7 @@ from prompt import (
     SILENCE_SIGN_OFF,
     SYSTEM_PROMPT,
 )
-from tools import build_memory_tools
+from tools import build_escalation_tools, build_memory_tools
 
 logger = logging.getLogger("agent")
 
@@ -39,6 +40,8 @@ load_dotenv(".env.local")
 # Track: Disaster Response — #VoiceForBharat
 # The persona, guardrails and escalation script live in prompt.py.
 
+escalation_store = EscalationStore()
+
 
 class Assistant(Agent):
     """Rakshak.
@@ -48,9 +51,18 @@ class Assistant(Agent):
     tools at all, which is safer than tools that exist but fail when called.
     """
 
-    def __init__(self, memory: SessionMemory | None = None) -> None:
+    def __init__(
+        self,
+        memory: SessionMemory | None = None,
+        user_id: str = "caller_anonymous",
+        store: EscalationStore | None = None,
+    ) -> None:
         tools = build_memory_tools(memory) if memory is not None else []
         tools.append(lookup_district_disaster_info)
+        esc_store = store or escalation_store
+        tools.extend(
+            build_escalation_tools(user_id=user_id, escalation_store=esc_store)
+        )
         super().__init__(
             instructions=SYSTEM_PROMPT,
             tools=tools,
@@ -239,8 +251,17 @@ async def my_agent(ctx: JobContext):
         memory = None
 
     # Start the session, which initializes the voice pipeline and warms up the models
+    user_id = (
+        memory.user_id
+        if memory is not None
+        else (
+            ctx.room.local_participant.identity
+            if ctx.room and ctx.room.local_participant
+            else "caller_session"
+        )
+    )
     await session.start(
-        agent=Assistant(memory),
+        agent=Assistant(memory=memory, user_id=user_id, store=escalation_store),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
