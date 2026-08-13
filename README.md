@@ -60,7 +60,8 @@ It assists emergency services. It never pretends to replace them.
 <tr><td><b>3</b></td><td>Frontend — five call states, mic errors, Hindi UI</td><td>✅ Done</td></tr>
 <tr><td><b>4</b></td><td>Memory — SQLite, three tools, consent before saving</td><td>✅ Done</td></tr>
 <tr><td><b>5</b></td><td>Tools — Open-Meteo live API, emergency shelters, timestamps & graceful fallback</td><td>✅ Done</td></tr>
-<tr><td>6–10</td><td>To come</td><td>⏳</td></tr>
+<tr><td><b>8</b></td><td>Analytics — a success condition, one row per call, and a dashboard that reads it</td><td>✅ Done</td></tr>
+<tr><td>9–10</td><td>To come</td><td>⏳</td></tr>
 </table>
 
 ### Day 1 — Get your voice agent talking
@@ -365,6 +366,107 @@ If the Open-Meteo API times out or the connection drops, `lookup_district_disast
 
 If a returning caller asks *"Mausam kaisa hai aur shelter kahan hai?"* without specifying their location again, Rakshak uses the district remembered from `recall_caller` (e.g., Rampur) and automatically chains it into `lookup_district_disaster_info(district="Rampur")`.
 
+### Day 8 — Counting what actually happened
+
+The dashboard was the easy half. The hard half was deciding what to count, because
+until you write the success condition down you can build any number you like.
+
+**What a successful call is**
+
+> The caller left with something they can act on — either a **human-help ticket**
+> was raised for them, or Rakshak gave them **verified information** (live district
+> data, or the safety steps for the disaster they are in) **together with an
+> emergency number**.
+
+Both halves of that second clause are load-bearing, and each one is a bug this
+project already had.
+
+Safety steps without a number leaves someone with advice and nobody to call.
+A number without steps is exactly the Day 2 failure — the agent that refused
+empty-handed, handed over 112, and told a man whose father couldn't breathe
+nothing he could do in the meantime. It passed every guardrail and helped nobody.
+So a call only counts if both landed, and the caller has to have actually spoken:
+the greeting alone can contain a helpline number, and an agent talking to silence
+has not helped anyone.
+
+A ticket counts on its own. A trapped caller handed to the control room has been
+helped, full stop — that is the strongest outcome this agent can produce.
+
+**A failed call is not a broken call**
+
+Most failures are people, not faults: someone hung up, went quiet, or asked one
+thing and left. Rounding those up into "success" would be the easiest number to
+fake on the whole page, so they are grouped and named instead — *caller never
+spoke*, *hung up early*, *went quiet mid-call*, *declined to be escalated*,
+*left before the report was finished*, *a lookup failed*, *pipeline error*. Only
+two of the seven are the agent's fault.
+
+The reason is picked most-specific-first, and success is checked **before** any
+failure reason is looked for. Someone who got their answer and then stopped
+talking was helped; grading that as a silence failure would punish the agent for
+a finished call.
+
+**Signals, not vibes**
+
+Nothing is judged by asking a model how it went. Four things are observed off
+session events the pipeline already emits — did an emergency number get spoken,
+did safety guidance get spoken, did the district lookup return live data, did an
+escalation ticket come back with a reference. Every verdict is the classifier
+run over those, and the dashboard prints the signals beside each call, so any
+count on the page can be traced back to why it was counted.
+
+The lookup signal has one wrinkle worth stating. Day 5 is proud that the tool
+answers even when Open-Meteo is unreachable, with a cached shelter and an offline
+status. That is a good failure, but it is not live data, so it does not count as
+verified information — it counts as a tool failure.
+
+The classifier is a pure function of observed signals, which is why
+[`test_analytics.py`](backend/tests/test_analytics.py) can put thirty cases
+through it without a model, a network, or a room.
+
+**Privacy is a schema property, not a dashboard property**
+
+The brief says not to display names, numbers or transcripts. The cheapest way to
+guarantee that is to have no column that could hold one. `call_records` stores
+counts, timings and outcome flags and nothing else, and a test asserts the exact
+column set — if a future column arrives, that test is where the argument happens.
+
+The only caller identifier is a truncated SHA-256 of the participant identity.
+It is enough to tell two calls apart on the history list and it is a digest so
+that telling them apart is all it can ever do.
+
+**Where the rows come from**
+
+One row per call, opened when the call starts and judged in the job's own
+shutdown callback — so a caller who closes the tab is still recorded. Every
+handler swallows its own errors: a dashboard is not worth dropping an emergency
+call over, and an event shaped differently by a future LiveKit release should
+degrade the count rather than kill the session.
+
+A worker killed mid-call would otherwise leave a row nobody will ever close, and
+the totals would climb forever. The next call sweeps those.
+
+**Latency**
+
+"How long after the caller stopped talking did she start" is not one metric. It
+is the turn-detection delay plus time to the model's first token plus time to
+Falcon's first audio byte, summed per reply and reported as a median across the
+call — median, not mean, because one cold-start reply at the top of a call drags
+a mean away from what the rest of the call felt like.
+
+**The dashboard**
+
+`/dashboard` — the three required numbers, a success-rate meter, seven days of
+outcomes, the failure breakdown, and recent calls with the signals behind each
+verdict. It polls every five seconds, so a call that ends while it is open moves
+the counters without a refresh.
+
+The two status colours were validated rather than eyeballed: green and red are
+the one pair red-green colourblind readers cannot separate by hue, so the reds
+were stepped down until the pair cleared the colour-vision-deficiency gate, and
+the stacked columns put successful on the baseline and failed on top so position
+carries the distinction as well as colour.
+
 ---
 
 ## Run it locally
@@ -564,19 +666,37 @@ The look and feel lives in **[`frontend/app-config.ts`](frontend/app-config.ts)*
 ```
 murf-livekit-starter/
 ├── backend/
-│   ├── src/agent.py          # pipeline, silence handling
-│   ├── src/prompt.py         # persona, guardrails, escalation script
-│   └── scripts/red_team.py   # guardrail suite, writes RED_TEAM.md
+│   ├── src/agent.py            # pipeline, silence handling
+│   ├── src/prompt.py           # persona, guardrails, escalation script
+│   ├── src/memory.py           # caller memory (SQLite)
+│   ├── src/escalation.py       # human help tickets
+│   ├── src/analytics.py        # the success condition + one row per call
+│   └── scripts/red_team.py     # guardrail suite, writes RED_TEAM.md
 ├── frontend/
-│   ├── app/layout.tsx        # shell, fonts, backdrop
-│   ├── app-config.ts         # branding, theme
-│   ├── components/app/       # welcome, connecting, ended, mic-blocked, status
-│   ├── hooks/useCallPhase.ts # ready / connecting / live / ended
-│   └── styles/globals.css    # glass design system
-├── RED_TEAM.md               # ten attacks and every transcript
-├── docs/STARTER.md           # original Murf starter README
-└── start_app.ps1             # starts everything (Windows)
+│   ├── app/layout.tsx          # shell, fonts, backdrop
+│   ├── app/dashboard/          # call analytics
+│   ├── app/escalations/        # human escalation console
+│   ├── app/api/analytics/      # totals, trend, sanitised call history
+│   ├── app-config.ts           # branding, theme
+│   ├── components/app/         # welcome, connecting, ended, dashboards
+│   ├── hooks/useCallPhase.ts   # ready / connecting / live / ended
+│   └── styles/globals.css      # glass design system
+├── RED_TEAM.md                 # ten attacks and every transcript
+├── docs/STARTER.md             # original Murf starter README
+└── start_app.ps1               # starts everything (Windows)
 ```
+
+### The operations pages
+
+| Page | What it shows |
+|---|---|
+| **`/`** | The helpline itself |
+| **`/dashboard`** | Call analytics — total, successful and failed calls, success rate, failure reasons, recent calls |
+| **`/escalations`** | Human escalation console — open tickets and their status |
+
+Both read the same `backend/data/rakshak.db` the agent writes. They show nothing
+until the worker has taken a call, which is deliberate: an empty dashboard and a
+stopped agent should not look the same.
 
 ---
 

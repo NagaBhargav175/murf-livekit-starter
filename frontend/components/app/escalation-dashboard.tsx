@@ -7,10 +7,10 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   ChevronRight,
   Clock,
-  ExternalLink,
   FileText,
   Filter,
   MapPin,
@@ -194,15 +194,17 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 font-sans text-slate-900 sm:p-6 md:p-8">
+    <div className="min-h-screen p-4 font-sans text-slate-900 sm:p-6 md:p-8">
+      <div aria-hidden className="scene-daylight" />
+
       <div className="mx-auto max-w-7xl space-y-6">
         {/* Header Bar */}
-        <header className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center">
+        <header className="frost flex flex-col justify-between gap-4 rounded-2xl p-6 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             {!embedded && (
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/70 px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-white"
               >
                 <ArrowLeft className="h-4 w-4" /> Voice Assistant
               </Link>
@@ -218,17 +220,25 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
                   Live Sync
                 </span>
               </div>
-              <p className="text-slate-5-00 mt-0.5 text-xs">
+              <p className="mt-0.5 text-xs text-slate-500">
                 Rakshak Voice AI • Emergency Dispatch & Human Intervention Operations Center
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            {!embedded && (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/70 px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-white"
+              >
+                <BarChart3 className="h-4 w-4" /> Call Analytics
+              </Link>
+            )}
             <button
               onClick={() => fetchEscalations(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition-all hover:bg-slate-50 disabled:opacity-50"
+              className="frost-hover inline-flex items-center gap-2 rounded-xl bg-white/70 px-3.5 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-4 w-4 ${refreshing ? 'animate-spin text-red-600' : 'text-slate-500'}`}
@@ -240,7 +250,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
 
         {/* Stats Metrics Grid */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="frost frost-hover relative overflow-hidden rounded-2xl p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
@@ -255,7 +265,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
             <div className="mt-3 text-xs text-slate-400">All recorded human help requests</div>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="frost frost-hover relative overflow-hidden rounded-2xl p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold tracking-wider text-rose-600 uppercase">
@@ -272,7 +282,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
             </div>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="frost frost-hover relative overflow-hidden rounded-2xl p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase">
@@ -287,7 +297,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
             <div className="mt-3 text-xs text-amber-600">Under active human review</div>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="frost frost-hover relative overflow-hidden rounded-2xl p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold tracking-wider text-emerald-600 uppercase">
@@ -304,7 +314,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
         </div>
 
         {/* Filter Controls Bar */}
-        <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row">
+        <div className="frost flex flex-col items-center justify-between gap-4 rounded-2xl p-4 md:flex-row">
           <div className="relative w-full md:w-80">
             <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -326,7 +336,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
 
           <div className="flex w-full flex-wrap items-center justify-between gap-3 md:w-auto md:justify-end">
             {/* Status Filter Tabs */}
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-medium">
+            <div className="inline-flex rounded-xl bg-white/60 p-1 text-xs font-medium">
               {(['all', 'open', 'in_progress', 'resolved'] as const).map((status) => (
                 <button
                   key={status}
@@ -362,12 +372,12 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
 
         {/* Requests List Grid */}
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+          <div className="frost rounded-2xl p-12 text-center">
             <RefreshCw className="mx-auto mb-3 h-8 w-8 animate-spin text-red-600" />
             <p className="text-sm font-medium text-slate-600">Loading escalation records...</p>
           </div>
         ) : filteredRequests.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+          <div className="frost rounded-2xl p-12 text-center">
             <ShieldCheck className="mx-auto mb-3 h-12 w-12 text-slate-300" />
             <h4 className="text-base font-semibold text-slate-800">No Escalation Requests Found</h4>
             <p className="mt-1 text-xs text-slate-500">
@@ -381,7 +391,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
             {filteredRequests.map((req) => (
               <div
                 key={req.reference_id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:shadow-md"
+                className="frost frost-hover flex flex-col justify-between rounded-2xl p-5"
               >
                 <div>
                   {/* Top Badges */}
@@ -471,7 +481,7 @@ export function EscalationDashboard({ embedded = false }: { embedded?: boolean }
         {/* Detail Inspection Modal */}
         {selectedTicket && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-            <div className="max-h-[90vh] w-full max-w-2xl space-y-6 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+            <div className="frost max-h-[90vh] w-full max-w-2xl space-y-6 overflow-y-auto rounded-3xl bg-white/90 p-6 shadow-2xl sm:p-8">
               <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                   <div className="flex items-center gap-3">

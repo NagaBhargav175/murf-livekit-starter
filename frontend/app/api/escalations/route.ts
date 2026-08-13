@@ -1,20 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
 import { DatabaseSync } from 'node:sqlite';
-import path from 'path';
-
-function getDbPath(): string {
-  const envPath = process.env.RAKSHAK_DB_PATH;
-  if (envPath && fs.existsSync(envPath)) {
-    return envPath;
-  }
-  const rootDbPath = path.resolve(process.cwd(), '..', 'backend', 'data', 'rakshak.db');
-  if (fs.existsSync(rootDbPath)) {
-    return rootDbPath;
-  }
-  const fallbackPath = path.resolve(process.cwd(), 'data', 'rakshak.db');
-  return fallbackPath;
-}
+import { withDb } from '@/lib/rakshak-db';
 
 function ensureSchema(db: DatabaseSync) {
   db.exec(`
@@ -40,35 +26,24 @@ function ensureSchema(db: DatabaseSync) {
 
 export async function GET(req: NextRequest) {
   try {
-    const dbPath = getDbPath();
-    const dbDir = path.dirname(dbPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    const db = new DatabaseSync(dbPath);
-    ensureSchema(db);
-
     const { searchParams } = new URL(req.url);
     const statusFilter = searchParams.get('status');
 
-    let stmt;
-    let rows;
-    if (statusFilter && statusFilter !== 'all') {
-      stmt = db.prepare('SELECT * FROM escalation_requests WHERE status = ? ORDER BY id DESC');
-      rows = stmt.all(statusFilter);
-    } else {
-      stmt = db.prepare('SELECT * FROM escalation_requests ORDER BY id DESC');
-      rows = stmt.all();
-    }
+    const rows = withDb((db) => {
+      ensureSchema(db);
+      if (statusFilter && statusFilter !== 'all') {
+        return db
+          .prepare('SELECT * FROM escalation_requests WHERE status = ? ORDER BY id DESC')
+          .all(statusFilter);
+      }
+      return db.prepare('SELECT * FROM escalation_requests ORDER BY id DESC').all();
+    });
 
     return NextResponse.json({ success: true, escalations: rows });
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to fetch escalations';
     console.error('API GET /api/escalations error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch escalations' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
 
@@ -84,15 +59,13 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const dbPath = getDbPath();
-    const db = new DatabaseSync(dbPath);
-    ensureSchema(db);
-
     const now = new Date().toISOString();
-    const stmt = db.prepare(
-      'UPDATE escalation_requests SET status = ?, updated_at = ? WHERE reference_id = ?'
-    );
-    const result = stmt.run(status, now, reference_id);
+    const result = withDb((db) => {
+      ensureSchema(db);
+      return db
+        .prepare('UPDATE escalation_requests SET status = ?, updated_at = ? WHERE reference_id = ?')
+        .run(status, now, reference_id);
+    });
 
     return NextResponse.json({
       success: true,
@@ -100,11 +73,9 @@ export async function PATCH(req: NextRequest) {
       reference_id,
       status,
     });
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update escalation status';
     console.error('API PATCH /api/escalations error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Failed to update escalation status' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

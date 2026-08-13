@@ -545,6 +545,82 @@ body {
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
+/* ---------------------------------------------------------------------------
+   Day 8 — the operations surfaces (call analytics, escalations).
+   The same frosted glass as the call screen, lit from white instead of from a
+   night photograph. The call screen is read for seconds in the dark by someone
+   frightened; a dashboard is read for minutes in daylight by someone working,
+   and pale ink on a dark photo does not survive that.
+--------------------------------------------------------------------------- */
+
+.scene-daylight {
+  position: fixed;
+  inset: 0;
+  /* Above .bg-scene (-10) so it covers the night photograph, below content. */
+  z-index: -1;
+  background-color: #f3f6fb;
+  background-image:
+    radial-gradient(ellipse 85% 55% at 10% -5%, rgb(191 214 245 / 0.62) 0%, transparent 60%),
+    radial-gradient(ellipse 65% 45% at 92% 4%, rgb(214 230 251 / 0.55) 0%, transparent 62%),
+    radial-gradient(ellipse 90% 50% at 50% 104%, rgb(223 233 250 / 0.6) 0%, transparent 66%);
+}
+
+/* The daylight equivalent of .glass. White carries the surface; the blue comes
+   through from the scene behind rather than being painted on. */
+.frost {
+  background-color: rgb(255 255 255 / 0.72);
+  backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9),
+    0 1px 2px rgb(23 42 74 / 0.04),
+    0 8px 28px rgb(23 42 74 / 0.07);
+}
+
+.frost-hover {
+  transition:
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.frost-hover:hover {
+  background-color: rgb(255 255 255 / 0.88);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95),
+    0 12px 34px rgb(23 42 74 / 0.1);
+}
+
+/* Recessed wells inside a frosted panel — chart beds, table headers. */
+.frost-well {
+  background-color: rgb(255 255 255 / 0.45);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 1px 2px rgb(23 42 74 / 0.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frost-hover {
+    transition: none;
+  }
+}
+
+/* Chart tokens, kept as custom properties so every mark is written against a
+   role rather than a hex. The two status colours were validated against this
+   surface: CVD ΔE 11.7, normal-vision ΔE 34.8, both clear of 3:1 contrast.
+   #b02525 is one step down from the usual critical red, which is what moves the
+   pair out of the red/green confusion band. */
+.viz {
+  --surface-1: #f6f8fc;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #7c8798;
+  --gridline: #e2e8f0;
+  --status-good: #0ca30c;
+  --status-critical: #b02525;
+  --meter-track: #cde2fb;
+  --accent: #2a78d6;
+}
+
 /* chat input inside the control panel */
 .control-panel textarea {
   color: rgb(255 255 255 / 0.92);

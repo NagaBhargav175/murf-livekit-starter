@@ -19,6 +19,7 @@ from livekit.agents import (
 from livekit.plugins import deepgram, murf, noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
+from analytics import CallAnalyticsStore, CallOutcomeTracker
 from disaster_tool import lookup_district_disaster_info
 from escalation import EscalationStore
 from memory import CallerMemory, SessionMemory
@@ -41,6 +42,7 @@ load_dotenv(".env.local")
 # The persona, guardrails and escalation script live in prompt.py.
 
 escalation_store = EscalationStore()
+analytics_store = CallAnalyticsStore()
 
 
 class Assistant(Agent):
@@ -145,18 +147,40 @@ def prewarm(proc: JobProcess):
     proc.userdata["vad"] = silero.VAD.load()
 
 
-async def open_caller_memory(ctx: JobContext) -> SessionMemory | None:
-    """Identify the caller and warm their record up before the greeting.
+async def wait_for_caller(ctx: JobContext) -> rtc.RemoteParticipant | None:
+    """The caller, once they are in the room, or None if they never arrive.
+
+    Resolved once and shared: both the memory lookup and the Day 8 call record
+    need this participant, and waiting for them twice would mean two timeouts on
+    the path where nobody joins.
+    """
+    try:
+        return await asyncio.wait_for(
+            ctx.wait_for_participant(), timeout=PARTICIPANT_WAIT_TIMEOUT
+        )
+    except (TimeoutError, asyncio.TimeoutError):
+        logger.warning("no participant joined in time")
+        return None
+
+
+def channel_of(participant: rtc.RemoteParticipant | None) -> str:
+    """Which door the call came in through — a phone line, or the browser."""
+    if participant is None:
+        return "unknown"
+    if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
+        return "sip"
+    return "browser"
+
+
+def open_caller_memory(
+    participant: rtc.RemoteParticipant | None,
+) -> SessionMemory | None:
+    """Warm this caller's record up before the greeting.
 
     Returns None when we cannot safely identify them, in which case the call runs
     with no memory tools — Rakshak simply treats them as new.
     """
-    try:
-        participant = await asyncio.wait_for(
-            ctx.wait_for_participant(), timeout=PARTICIPANT_WAIT_TIMEOUT
-        )
-    except (TimeoutError, asyncio.TimeoutError):
-        logger.warning("no participant joined in time, running without memory")
+    if participant is None:
         return None
 
     identity = participant.identity
@@ -242,8 +266,10 @@ async def my_agent(ctx: JobContext):
     # who is calling decides whether there are memory tools at all.
     await ctx.connect()
 
+    participant = await wait_for_caller(ctx)
+
     try:
-        memory = await open_caller_memory(ctx)
+        memory = open_caller_memory(participant)
     except Exception:
         # A database problem is not a reason to drop an emergency call. Run the
         # call without memory and let the caller be treated as new.
@@ -254,12 +280,22 @@ async def my_agent(ctx: JobContext):
     user_id = (
         memory.user_id
         if memory is not None
-        else (
-            ctx.room.local_participant.identity
-            if ctx.room and ctx.room.local_participant
-            else "caller_session"
-        )
+        else (participant.identity if participant is not None else "caller_session")
     )
+
+    # Day 8 — one row per call, judged when the call ends. Attached before the
+    # session starts so the greeting turn is already being counted, and wired to
+    # the job's own shutdown so a caller who closes the tab is still recorded.
+    tracker = CallOutcomeTracker(
+        store=analytics_store,
+        call_id=ctx.room.name,
+        user_id=user_id,
+        channel=channel_of(participant),
+    )
+    await tracker.start()
+    tracker.attach(session)
+    ctx.add_shutdown_callback(tracker.finish)
+
     await session.start(
         agent=Assistant(memory=memory, user_id=user_id, store=escalation_store),
         room=ctx.room,
