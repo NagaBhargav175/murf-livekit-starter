@@ -1,12 +1,18 @@
-"""Tests for Day 5 disaster lookup tool: live API fetching, graceful failure fallback, and LLM tool calling."""
+"""Tests for Day 5 disaster lookup tool: live API fetching, graceful failure fallback, and LLM tool calling.
+
+Day 9 moved this tool off the main agent. It now belongs to the shelter
+specialist and nobody else, so the tool-calling test below runs against him —
+whether a caller's question *reaches* him is the routing table's job, in
+test_handoff.py.
+"""
 
 from unittest.mock import patch
 
 import pytest
 from livekit.agents import AgentSession, inference, llm
 
-from agent import Assistant
 from disaster_tool import lookup_district_disaster_info
+from handoff import CallContext, ShelterSpecialist
 
 
 def _llm() -> llm.LLM:
@@ -39,10 +45,22 @@ async def test_lookup_district_disaster_info_fallback() -> None:
 
 
 @pytest.mark.asyncio
-async def test_agent_invokes_disaster_tool() -> None:
-    """Verify LLM invokes lookup_district_disaster_info when caller asks about shelter or disaster alerts."""
+async def test_specialist_invokes_disaster_tool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify the specialist invokes lookup_district_disaster_info when asked about shelter or disaster alerts.
+
+    His on_enter is silenced so the turn under test is the caller's question and
+    not the briefing he was handed on arrival.
+    """
+
+    async def _stay_quiet(self) -> None:
+        return None
+
+    monkeypatch.setattr(ShelterSpecialist, "on_enter", _stay_quiet)
+
     async with _llm() as judge, AgentSession(llm=judge) as session:
-        await session.start(Assistant())
+        await session.start(ShelterSpecialist(CallContext(user_id="caller_test")))
         result = await session.run(
             user_input="Rampur mein weather alert kya hai aur nearest emergency shelter kahan hai?"
         )

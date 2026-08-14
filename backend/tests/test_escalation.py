@@ -163,8 +163,6 @@ async def test_agent_escalates_on_medical_or_rescue_need(tmp_path) -> None:
     assert tickets[0]["status"] == "open"
 
 
-
-
 @pytest.mark.asyncio
 async def test_normal_conversation_does_not_create_escalation(tmp_path) -> None:
     """Verify normal conversation asking general safety tips does NOT invoke create_escalation."""

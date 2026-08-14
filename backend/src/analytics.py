@@ -114,10 +114,17 @@ GUIDANCE_MARKERS: tuple[str, ...] = (
     "दरवाज़",
     "छाया",
     "ढलान",
-    "शिविर",
     "सुरक्षित जगह",
     "चार्ज",
 )
+
+# शिविर was on that list until Day 9 and had to come off it. It names a place to
+# go, not a thing to do, and once a whole specialist existed for relief camps the
+# word started appearing in routing chatter — "मैं आपको बताऊँगा कि राहत शिविर
+# कहाँ है" — rather than in safety advice. Every handoff was scoring the call as
+# though guidance had been given, which inflated the one number on the dashboard
+# that is supposed to be hard to earn. A shelter that was actually found is
+# already counted, by verified_lookup.
 
 # The lookup tool's own vocabulary. A tool that answered is verified information
 # by definition; a tool that fell back to its offline payload is not.
@@ -125,7 +132,19 @@ _LOOKUP_TOOL = "lookup_district_disaster_info"
 _ESCALATION_TOOL = "create_escalation"
 _RECALL_TOOL = "recall_caller"
 
-_OFFLINE_MARKER = re.compile(r'"status"\s*:\s*"(offline|error)"', re.IGNORECASE)
+# The lookup tool answers in three shapes, and only one of them is live data:
+#
+#   "... LOOKUP RESULT (Live API Data):"           real weather, real shelter
+#   "... LOOKUP RESULT (Offline Fallback):"        Open-Meteo unreachable, cached shelter
+#   "... LOOKUP RESULT (District Not Recognised):" service fine, place name unknown
+#
+# Matched as a whitelist on the live shape, not a blocklist on the failures. The
+# blocklist this replaced looked for a JSON field the tool has never emitted, so
+# it never fired: every offline fallback was being counted as verified live
+# information, which is the exact thing the Day 8 notes promised it was not. A
+# whitelist fails the safe way — a fourth shape added later counts as unverified
+# until somebody argues it into the numbers.
+_LIVE_LOOKUP_MARKER = re.compile(r"\(Live API Data\)", re.IGNORECASE)
 
 # A caller who spoke once and was gone inside this many seconds hung up; they did
 # not work through a triage. Long enough to cover a greeting and one exchange.
@@ -502,9 +521,10 @@ class CallOutcomeTracker:
 
                 if name == _LOOKUP_TOOL:
                     # The tool answers even when Open-Meteo is unreachable, with
-                    # a cached shelter and an offline status. That is a graceful
-                    # failure, not verified information, so it does not count.
-                    if not _OFFLINE_MARKER.search(text):
+                    # a cached shelter, and it answers when it simply does not
+                    # know the place name. Both are graceful failures rather than
+                    # verified information, so only the live shape counts.
+                    if _LIVE_LOOKUP_MARKER.search(text):
                         self.signals.verified_lookup = True
                     else:
                         self.signals.tool_errors += 1

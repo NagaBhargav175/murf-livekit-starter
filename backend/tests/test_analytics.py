@@ -183,41 +183,68 @@ def test_an_empty_transcription_is_not_the_caller_answering() -> None:
     assert tracker.signals.caller_turns == 1
 
 
+def _lookup_signals(output: str) -> CallSignals:
+    """Run one lookup tool result past the tracker and return what it observed."""
+    tracker = CallOutcomeTracker(CallAnalyticsStore(":memory:"), "room", CALLER)
+    tracker._on_tools(
+        FakeToolEvent([(FakeCall("lookup_district_disaster_info"), FakeOutput(output))])
+    )
+    return tracker.signals
+
+
+# The three shapes lookup_district_disaster_info actually returns, copied from
+# its own format strings. The versions these replaced were invented JSON the tool
+# has never emitted, which is why the offline check passed here for weeks while
+# doing nothing at all in production.
+LIVE_PAYLOAD = (
+    "DISASTER ALERT & SHELTER LOOKUP RESULT (Live API Data):\n"
+    "- Timestamp of Data: 14 August 2026, 09:58 PM IST\n"
+    "- District/City Queried: Patna\n"
+    "- Rainfall / Precipitation: 42 mm\n"
+    "- Disaster Weather Alert Status: HEAVY RAINFALL ALERT\n"
+)
+
+OFFLINE_PAYLOAD = (
+    "DISASTER ALERT & SHELTER LOOKUP RESULT (Offline Fallback):\n"
+    "- District Queried: Patna\n"
+    "- Data Source Status: LIVE WEATHER SERVER UNREACHABLE / OFFLINE\n"
+    "- Nearest Emergency Relief Shelter (Cached): Patna Flood Relief Camp & Shelter\n"
+)
+
+UNKNOWN_DISTRICT_PAYLOAD = (
+    "DISASTER ALERT & SHELTER LOOKUP RESULT (District Not Recognised):\n"
+    "- District Queried: कोई छोटा गाँव\n"
+    "- Data Source Status: SERVICE REACHABLE, PLACE NAME NOT RECOGNISED\n"
+)
+
+
+def test_a_live_lookup_is_verified_information() -> None:
+    signals = _lookup_signals(LIVE_PAYLOAD)
+    assert signals.verified_lookup
+    assert signals.tool_errors == 0
+
+
 def test_an_offline_lookup_is_not_verified_information() -> None:
     """The tool answers even when Open-Meteo is down, with a cached shelter.
 
     That is a graceful failure and the Day 5 notes are proud of it, but it is not
     live data and must not be counted as though it were.
     """
-    tracker = CallOutcomeTracker(CallAnalyticsStore(":memory:"), "room", CALLER)
-    tracker._on_tools(
-        FakeToolEvent(
-            [
-                (
-                    FakeCall("lookup_district_disaster_info"),
-                    FakeOutput('{"status": "offline", "shelter": "..."}'),
-                )
-            ]
-        )
-    )
-    assert not tracker.signals.verified_lookup
-    assert tracker.signals.tool_errors == 1
+    signals = _lookup_signals(OFFLINE_PAYLOAD)
+    assert not signals.verified_lookup
+    assert signals.tool_errors == 1
 
 
-def test_a_live_lookup_is_verified_information() -> None:
-    tracker = CallOutcomeTracker(CallAnalyticsStore(":memory:"), "room", CALLER)
-    tracker._on_tools(
-        FakeToolEvent(
-            [
-                (
-                    FakeCall("lookup_district_disaster_info"),
-                    FakeOutput('{"status": "ok", "precipitation_mm": 42}'),
-                )
-            ]
-        )
-    )
-    assert tracker.signals.verified_lookup
-    assert tracker.signals.tool_errors == 0
+def test_an_unrecognised_district_is_not_verified_information() -> None:
+    """The service answered and knew nothing. Still not live data.
+
+    Distinct from the offline case on the wire — the caller is told their place
+    name was not found rather than that the server is down — but identical here:
+    nothing was verified, so nothing may be counted.
+    """
+    signals = _lookup_signals(UNKNOWN_DISTRICT_PAYLOAD)
+    assert not signals.verified_lookup
+    assert signals.tool_errors == 1
 
 
 def test_a_refused_escalation_is_recorded_as_a_refusal_not_a_ticket() -> None:

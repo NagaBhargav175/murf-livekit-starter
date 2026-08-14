@@ -34,9 +34,40 @@ This is the single entrypoint. It contains:
 - Pipeline config (STT, LLM, TTS, VAD, turn detection)
 - `SilenceGuard` — re-prompts a silent caller twice, then closes the call
 - `SYSTEM_PROMPT` now lives in `backend/src/prompt.py`, not here
-- `Assistant` class — extends `Agent`, where tools are added via `@function_tool`
+- `Assistant` class — Rakshak, the main agent; tools are added via `@function_tool`
 - `my_agent()` — sets up the voice pipeline (STT → LLM → TTS) and connects to LiveKit
 - `prewarm()` — pre-loads the Silero VAD model
+
+### Two agents: `backend/src/handoff.py`
+There is a second agent. `ShelterSpecialist` (Sharan) answers shelter and live
+district weather questions and nothing else; `Assistant` (Rakshak) does
+everything else. Rules that matter when changing either:
+
+- **Tool ownership is the routing rule.** `lookup_district_disaster_info` lives
+  only on the specialist and `create_escalation` / the memory tools live only on
+  Rakshak. Do not add a tool to both — a capability on both agents makes the
+  handoff optional, and the model will skip it.
+- Handoff happens by a `@function_tool` returning an `Agent`. Returning a bare
+  agent means no extra generated turn; returning `(agent, str)` makes the *old*
+  agent speak once more first. This code returns bare agents.
+- **Never speak from the outgoing agent during a handoff** — not `session.say()`
+  in the tool, not a `(agent, str)` return. Returning an Agent makes LiveKit
+  drain that activity, and `_pause_scheduling_task` raises `_scheduling_paused`
+  *before* waiting for queued speech; while it is up, `on_end_of_turn` discards
+  the caller's transcript entirely (it does not reach either agent's chat
+  context). Anything spoken on the way out is time the caller is unheard. The
+  announcement belongs in the prompt, spoken in the same turn as the tool call,
+  which happens before the drain starts. `speak_fixed_line` is for `on_enter` on
+  the *incoming* agent only.
+- Never `await` a `SpeechHandle` from inside a function tool — the speech is
+  queued behind the tool's own turn and would deadlock.
+- Instructions and the tools they name travel together. `MEMORY_FIRST_ACTION` is
+  appended to the prompt only when memory tools were built; telling the model to
+  call a function that is not on its list makes it call a different one.
+- `handoff.py` must not import `agent.py`. Handing back uses the
+  `CallContext.main_agent` factory that `agent.py` supplies.
+- `CallContext` is the shared per-call state. Anything the specialist needs to
+  know without re-asking the caller goes on it or through the tool arguments.
 
 ### Running the backend
 ```bash
@@ -63,13 +94,41 @@ uv run ruff format .
 Config is in `pyproject.toml` — 88 char line length, double quotes, space indent.
 
 ### Testing
-Tests are in `backend/tests/test_agent.py`. They use LiveKit's testing framework with LLM-as-judge evaluation (not mocks). Run with:
+Tests are in `backend/tests/`. They use LiveKit's testing framework with LLM-as-judge evaluation (not mocks). Run with:
 ```bash
 uv run pytest
 ```
-Requires `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` to be set.
+Requires `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` to be set — the
+judge runs through LiveKit inference. `test_analytics.py`, `test_memory.py` and the
+structural tests in `test_handoff.py` need no credentials and run offline.
 
 When modifying the system prompt or adding tools, write tests first. Use the existing tests as a pattern — they call `session.run(user_input=...)` and use `.judge()` to evaluate responses.
+
+`test_handoff.py` is the routing table: ten requests with a stated destination,
+six of which must stay with Rakshak. Add a case there whenever you change either
+prompt's boundary, and remember that a handoff firing too often is as broken as
+one that never fires.
+
+**The LLM-judged tests are nondeterministic.** A single red run is not a
+regression and a single green run is not a fix. Measure a suspect test over 5–6
+runs, and compare against the same test on `main` before concluding you broke it:
+
+```bash
+mkdir -p /tmp/base/src && for f in agent prompt tools memory escalation analytics disaster_tool handoff; do
+  git show main:backend/src/$f.py > /tmp/base/src/$f.py; done
+PYTHONPATH=/tmp/base/src uv run pytest <test> -p no:cacheprovider
+```
+
+Known rate: the escalation eval is ~50% and always has been. Everything else
+should sit at 5/6 or better; if it does not, it regressed.
+
+Adding to `SYSTEM_PROMPT` takes attention from what is already in it. After any
+substantial prompt addition, re-run `test_memory.py` and `test_persona.py` —
+those are where crowding shows up first. Day 9 broke both this way: the
+returning-caller greeting stopped firing, and the "never refuse empty-handed"
+guardrail dropped to 3/6. Both were fixed by *placement*, not by more words —
+the recall rule moved to the end of the prompt and became conditional, and the
+empty-handed rule moved up into the refusal list it governs.
 
 ### Dependencies
 Managed via `uv` and defined in `pyproject.toml`. Always use `uv sync` and `uv run` — never `pip install`.
@@ -116,10 +175,24 @@ After changing guardrails, re-run `uv run python scripts/red_team.py` from
 `backend/` and check the regenerated `RED_TEAM.md`.
 
 ### Change the voice
-Edit the `voice` argument in `murf.TTS(...)` in `backend/src/agent.py`. Browse voices at https://murf.ai/api/docs/voices-styles/voice-library.
+Rakshak's voice is the `voice` argument to `murf.TTS(...)` in `backend/src/agent.py`.
+Sharan's is `SPECIALIST_VOICE` in `backend/src/handoff.py`. Keep them audibly
+different — the caller is told about the handoff, but the voice is what makes them
+believe it. Browse voices at https://murf.ai/api/docs/voices-styles/voice-library.
 
-### Add a tool to the agent
-Add a method to the `Assistant` class in `backend/src/agent.py` with the `@function_tool` decorator. There's a commented example (weather lookup) in the file. Import `function_tool` and `RunContext` from `livekit.agents`.
+### Add a tool to an agent
+Decide which agent owns it first, and give it to exactly one. Rakshak's tools are
+assembled in `Assistant.__init__` in `backend/src/agent.py`; the specialist's are
+the `tools=[...]` list in `ShelterSpecialist.__init__` in `backend/src/handoff.py`.
+Follow the existing builder pattern (`build_memory_tools`, `build_escalation_tools`)
+when a tool needs per-call state. Import `function_tool` and `RunContext` from
+`livekit.agents`. The docstring is not documentation — it is the instruction the
+model reads when deciding whether to call it.
+
+### Change when a handoff fires
+Edit the `transfer_to_shelter_specialist` docstring in `backend/src/handoff.py` and
+the HANDOFF section of `SYSTEM_PROMPT`, then add the new case to the routing table
+in `backend/tests/test_handoff.py` — including a nearby case that must *not* move.
 
 ### Switch the LLM
 Replace the `llm=google.LLM(...)` call in `agent.py` (currently Gemini 2.5 Flash
